@@ -1,0 +1,140 @@
+#pragma once
+
+#include <QColor>
+#include <QPointF>
+#include <QQuickItem>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QVector>
+#include <QtQml/qqmlregistration.h>
+
+#include "core/Candle.h"
+
+class QSGNode;
+
+// 图表渲染项：SceneGraph 绘制 K 线，视口缩放/平移/十字光标，向 QML 提供坐标刻度。
+class ChartItem : public QQuickItem
+{
+    Q_OBJECT
+    QML_ELEMENT
+
+    Q_PROPERTY(QColor upColor READ upColor WRITE setUpColor NOTIFY colorsChanged)
+    Q_PROPERTY(QColor downColor READ downColor WRITE setDownColor NOTIFY colorsChanged)
+    Q_PROPERTY(qreal priceAxisWidth READ priceAxisWidth WRITE setPriceAxisWidth NOTIFY insetsChanged)
+    Q_PROPERTY(qreal timeAxisHeight READ timeAxisHeight WRITE setTimeAxisHeight NOTIFY insetsChanged)
+
+    Q_PROPERTY(qreal plotWidth READ plotWidth NOTIFY plotSizeChanged)
+    Q_PROPERTY(qreal plotHeight READ plotHeight NOTIFY plotSizeChanged)
+    Q_PROPERTY(QVariantList priceTicks READ priceTicks NOTIFY priceTicksChanged)
+    Q_PROPERTY(QVariantList timeTicks READ timeTicks NOTIFY timeTicksChanged)
+
+    Q_PROPERTY(bool crosshairVisible READ crosshairVisible NOTIFY crosshairChanged)
+    Q_PROPERTY(qreal crosshairX READ crosshairX NOTIFY crosshairChanged)
+    Q_PROPERTY(qreal crosshairY READ crosshairY NOTIFY crosshairChanged)
+    Q_PROPERTY(QString crosshairPriceLabel READ crosshairPriceLabel NOTIFY crosshairChanged)
+    Q_PROPERTY(QVariantMap hoverInfo READ hoverInfo NOTIFY hoverInfoChanged)
+    Q_PROPERTY(QVariantMap lastBarInfo READ lastBarInfo NOTIFY lastBarInfoChanged)
+
+    Q_PROPERTY(int barCount READ barCount NOTIFY barCountChanged)
+
+public:
+    explicit ChartItem(QQuickItem *parent = nullptr);
+
+    QColor upColor() const { return m_upColor; }
+    void setUpColor(const QColor &color);
+
+    QColor downColor() const { return m_downColor; }
+    void setDownColor(const QColor &color);
+
+    qreal priceAxisWidth() const { return m_priceAxisWidth; }
+    void setPriceAxisWidth(qreal width);
+
+    qreal timeAxisHeight() const { return m_timeAxisHeight; }
+    void setTimeAxisHeight(qreal height);
+
+    qreal plotWidth() const;
+    qreal plotHeight() const;
+
+    QVariantList priceTicks() const { return m_priceTicks; }
+    QVariantList timeTicks() const { return m_timeTicks; }
+
+    bool crosshairVisible() const { return m_crosshairVisible; }
+    qreal crosshairX() const { return m_crosshairX; }
+    qreal crosshairY() const { return m_crosshairY; }
+    QString crosshairPriceLabel() const { return m_crosshairPriceLabel; }
+    QVariantMap hoverInfo() const { return m_hoverInfo; }
+    QVariantMap lastBarInfo() const { return m_lastBarInfo; }
+    int barCount() const { return int(m_candles.size()); }
+
+    Q_INVOKABLE void loadDemoData(const QString &symbol, const QString &interval, int barCount = 600);
+
+signals:
+    void colorsChanged();
+    void insetsChanged();
+    void plotSizeChanged();
+    void priceTicksChanged();
+    void timeTicksChanged();
+    void crosshairChanged();
+    void hoverInfoChanged();
+    void lastBarInfoChanged();
+    void barCountChanged();
+
+protected:
+    QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) override;
+    void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
+
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
+    void hoverMoveEvent(QHoverEvent *event) override;
+    void hoverLeaveEvent(QHoverEvent *event) override;
+
+private:
+    void updateTicks();
+    void updateCrosshair(const QPointF &pos);
+    void clearCrosshair();
+    void resetView();
+    void clampEndIndex();
+    void notifyViewChanged();
+
+    double xForIndex(double index) const;
+    double yForPrice(double price) const;
+    double priceAtY(double y) const;
+
+    QVariantMap candleMap(const Candle &candle, double price) const;
+    QString formatPrice(double price) const;
+    QString formatTime(qint64 ms) const;
+
+    QVector<Candle> m_candles;
+    QString m_symbol = QStringLiteral("BTCUSDT");
+    QString m_interval = QStringLiteral("1h");
+
+    double m_barSpacing = 9.0;
+    double m_endIndex = 0.0;
+    double m_viewMin = 0.0;
+    double m_viewMax = 1.0;
+    int m_priceDecimals = 2;
+
+    QVariantList m_priceTicks;
+    QVariantList m_timeTicks;
+
+    QColor m_upColor = QColor(QStringLiteral("#26a69a"));
+    QColor m_downColor = QColor(QStringLiteral("#ef5350"));
+    qreal m_priceAxisWidth = 58.0;
+    qreal m_timeAxisHeight = 22.0;
+
+    bool m_crosshairVisible = false;
+    qreal m_crosshairX = 0.0;
+    qreal m_crosshairY = 0.0;
+    QString m_crosshairPriceLabel;
+    QVariantMap m_hoverInfo;
+    QVariantMap m_lastBarInfo;
+
+    bool m_dragging = false;
+    qreal m_dragStartX = 0.0;
+    double m_dragStartEndIndex = 0.0;
+    QPointF m_lastHoverPos;
+    bool m_hovering = false;
+};

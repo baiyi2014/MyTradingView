@@ -1,0 +1,510 @@
+#include "ChartItem.h"
+
+#include <QCursor>
+#include <QDateTime>
+#include <QHoverEvent>
+#include <QMouseEvent>
+#include <QSGFlatColorMaterial>
+#include <QSGGeometry>
+#include <QSGGeometryNode>
+#include <QSGNode>
+#include <QWheelEvent>
+#include <QtMath>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+#include "core/SampleSeries.h"
+
+namespace {
+
+double niceStep(double raw)
+{
+    if (!(raw > 0.0)) {
+        return 1.0;
+    }
+    const double exponent = std::floor(std::log10(raw));
+    const double base = std::pow(10.0, exponent);
+    const double fraction = raw / base;
+
+    double nice = 10.0;
+    if (fraction <= 1.0) {
+        nice = 1.0;
+    } else if (fraction <= 2.0) {
+        nice = 2.0;
+    } else if (fraction <= 2.5) {
+        nice = 2.5;
+    } else if (fraction <= 5.0) {
+        nice = 5.0;
+    }
+    return nice * base;
+}
+
+int decimalsForStep(double step)
+{
+    step = qMax(step, 1e-9);
+    return qBound(0, int(std::ceil(-std::log10(step))), 8);
+}
+
+void appendRect(QVector<QPointF> &out, double x, double y, double width, double height)
+{
+    if (!(width > 0.0) || !(height > 0.0)) {
+        return;
+    }
+    out.append(QPointF(x, y));
+    out.append(QPointF(x + width, y));
+    out.append(QPointF(x, y + height));
+    out.append(QPointF(x + width, y));
+    out.append(QPointF(x + width, y + height));
+    out.append(QPointF(x, y + height));
+}
+
+void syncGeometryNode(QSGGeometryNode *node, const QVector<QPointF> &vertices, const QColor &color)
+{
+    auto *material = static_cast<QSGFlatColorMaterial *>(node->material());
+    if (!material) {
+        material = new QSGFlatColorMaterial;
+        node->setMaterial(material);
+        node->setFlag(QSGNode::OwnsMaterial, true);
+    }
+    material->setColor(color);
+
+    auto *geometry = node->geometry();
+    if (!geometry) {
+        geometry = new QSGGeometry(QSGGeometry::defaultAttributes_Point2D(), 0);
+        geometry->setDrawingMode(QSGGeometry::DrawTriangles);
+        node->setGeometry(geometry);
+        node->setFlag(QSGNode::OwnsGeometry, true);
+    }
+
+    geometry->allocate(vertices.size());
+    auto *vertexData = geometry->vertexDataAsPoint2D();
+    for (int i = 0; i < vertices.size(); ++i) {
+        vertexData[i].set(float(vertices.at(i).x()), float(vertices.at(i).y()));
+    }
+
+    node->markDirty(QSGNode::DirtyGeometry | QSGNode::DirtyMaterial);
+}
+
+} // namespace
+
+ChartItem::ChartItem(QQuickItem *parent)
+    : QQuickItem(parent)
+{
+    setFlag(ItemHasContents, true);
+    setAcceptHoverEvents(true);
+    setAcceptedMouseButtons(Qt::LeftButton);
+    setCursor(QCursor(Qt::CrossCursor));
+}
+
+void ChartItem::setUpColor(const QColor &color)
+{
+    if (m_upColor == color) {
+        return;
+    }
+    m_upColor = color;
+    emit colorsChanged();
+    update();
+}
+
+void ChartItem::setDownColor(const QColor &color)
+{
+    if (m_downColor == color) {
+        return;
+    }
+    m_downColor = color;
+    emit colorsChanged();
+    update();
+}
+
+void ChartItem::setPriceAxisWidth(qreal width)
+{
+    if (qFuzzyCompare(m_priceAxisWidth, width)) {
+        return;
+    }
+    m_priceAxisWidth = width;
+    emit insetsChanged();
+    emit plotSizeChanged();
+    updateTicks();
+    update();
+}
+
+void ChartItem::setTimeAxisHeight(qreal height)
+{
+    if (qFuzzyCompare(m_timeAxisHeight, height)) {
+        return;
+    }
+    m_timeAxisHeight = height;
+    emit insetsChanged();
+    emit plotSizeChanged();
+    updateTicks();
+    update();
+}
+
+qreal ChartItem::plotWidth() const
+{
+    return qMax<qreal>(0.0, width() - m_priceAxisWidth);
+}
+
+qreal ChartItem::plotHeight() const
+{
+    return qMax<qreal>(0.0, height() - m_timeAxisHeight);
+}
+
+void ChartItem::loadDemoData(const QString &symbol, const QString &interval, int barCount)
+{
+    m_symbol = symbol;
+    m_interval = interval;
+    m_candles = SampleData::generate(symbol, interval, barCount);
+
+    m_barSpacing = 9.0;
+    m_endIndex = double(m_candles.size()) + 2.0;
+    clampEndIndex();
+
+    m_lastBarInfo = m_candles.isEmpty() ? QVariantMap()
+                                        : candleMap(m_candles.constLast(), m_candles.constLast().close);
+
+    emit barCountChanged();
+    emit lastBarInfoChanged();
+    notifyViewChanged();
+}
+
+void ChartItem::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry)
+{
+    QQuickItem::geometryChange(newGeometry, oldGeometry);
+
+    emit plotSizeChanged();
+    updateTicks();
+    if (m_hovering) {
+        updateCrosshair(m_lastHoverPos);
+    }
+    update();
+}
+
+QSGNode *ChartItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
+{
+    QSGNode *root = oldNode;
+    if (!root) {
+        root = new QSGNode;
+        auto *upNode = new QSGGeometryNode;
+        auto *downNode = new QSGGeometryNode;
+        syncGeometryNode(upNode, {}, m_upColor);
+        syncGeometryNode(downNode, {}, m_downColor);
+        root->appendChildNode(upNode);
+        root->appendChildNode(downNode);
+    }
+
+    QVector<QPointF> upVertices;
+    QVector<QPointF> downVertices;
+
+    const double pw = plotWidth();
+    const double ph = plotHeight();
+
+    if (!m_candles.isEmpty() && pw > 1.0 && ph > 1.0) {
+        const double firstD = m_endIndex - pw / m_barSpacing;
+        const int first = qMax(0, int(std::floor(firstD)) - 1);
+        const int last = qMin(int(m_candles.size()) - 1, int(std::ceil(m_endIndex)) + 1);
+
+        const double bodyWidth = qMax(1.0, m_barSpacing * 0.66);
+        const double wickWidth = qMax(1.0, m_barSpacing * 0.14);
+
+        for (int i = first; i <= last; ++i) {
+            const Candle &candle = m_candles.at(i);
+            const double x = xForIndex(i);
+            if (x < -bodyWidth || x > pw + bodyWidth) {
+                continue;
+            }
+
+            QVector<QPointF> &target = (candle.close >= candle.open) ? upVertices : downVertices;
+
+            const double yHigh = yForPrice(candle.high);
+            const double yLow = yForPrice(candle.low);
+            const double yOpen = yForPrice(candle.open);
+            const double yClose = yForPrice(candle.close);
+            const double bodyTop = qMin(yOpen, yClose);
+            const double bodyHeight = qMax(1.0, qAbs(yClose - yOpen));
+
+            appendRect(target, x - wickWidth / 2.0, yHigh, wickWidth, qMax(1.0, yLow - yHigh));
+            appendRect(target, x - bodyWidth / 2.0, bodyTop, bodyWidth, bodyHeight);
+        }
+    }
+
+    auto *upNode = static_cast<QSGGeometryNode *>(root->firstChild());
+    auto *downNode = static_cast<QSGGeometryNode *>(upNode->nextSibling());
+
+    syncGeometryNode(upNode, upVertices, m_upColor);
+    syncGeometryNode(downNode, downVertices, m_downColor);
+
+    return root;
+}
+
+void ChartItem::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() != Qt::LeftButton) {
+        event->ignore();
+        return;
+    }
+    m_dragging = true;
+    m_dragStartX = event->position().x();
+    m_dragStartEndIndex = m_endIndex;
+    event->accept();
+}
+
+void ChartItem::mouseMoveEvent(QMouseEvent *event)
+{
+    if (m_dragging) {
+        const double deltaX = event->position().x() - m_dragStartX;
+        m_endIndex = m_dragStartEndIndex - deltaX / m_barSpacing;
+        clampEndIndex();
+        if (m_hovering) {
+            updateCrosshair(event->position());
+        }
+        updateTicks();
+        update();
+    } else {
+        updateCrosshair(event->position());
+    }
+    event->accept();
+}
+
+void ChartItem::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (event->button() != Qt::LeftButton) {
+        event->ignore();
+        return;
+    }
+    m_dragging = false;
+    event->accept();
+}
+
+void ChartItem::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    resetView();
+    event->accept();
+}
+
+void ChartItem::wheelEvent(QWheelEvent *event)
+{
+    const double step = event->angleDelta().y();
+    if (qFuzzyIsNull(step)) {
+        event->ignore();
+        return;
+    }
+
+    const double pw = plotWidth();
+    const double x = qBound(0.0, event->position().x(), pw);
+    const double anchorIndex = m_endIndex - (pw - x) / m_barSpacing;
+
+    const double factor = std::pow(1.0018, step);
+    m_barSpacing = qBound(2.0, m_barSpacing * factor, 80.0);
+    m_endIndex = anchorIndex + (pw - x) / m_barSpacing;
+    clampEndIndex();
+
+    if (m_hovering) {
+        updateCrosshair(event->position());
+    }
+    updateTicks();
+    update();
+    event->accept();
+}
+
+void ChartItem::hoverMoveEvent(QHoverEvent *event)
+{
+    m_hovering = true;
+    m_lastHoverPos = event->position();
+    updateCrosshair(m_lastHoverPos);
+    QQuickItem::hoverMoveEvent(event);
+}
+
+void ChartItem::hoverLeaveEvent(QHoverEvent *event)
+{
+    m_hovering = false;
+    clearCrosshair();
+    QQuickItem::hoverLeaveEvent(event);
+}
+
+void ChartItem::updateTicks()
+{
+    m_priceTicks.clear();
+    m_timeTicks.clear();
+
+    const double pw = plotWidth();
+    const double ph = plotHeight();
+
+    if (m_candles.isEmpty() || pw <= 1.0 || ph <= 1.0) {
+        m_viewMin = 0.0;
+        m_viewMax = 1.0;
+        emit priceTicksChanged();
+        emit timeTicksChanged();
+        return;
+    }
+
+    const double firstD = m_endIndex - pw / m_barSpacing;
+    const int first = qMax(0, int(std::floor(firstD)) - 1);
+    const int last = qMin(int(m_candles.size()) - 1, int(std::ceil(m_endIndex)) + 1);
+
+    if (last < first) {
+        emit priceTicksChanged();
+        emit timeTicksChanged();
+        return;
+    }
+
+    double low = std::numeric_limits<double>::max();
+    double high = std::numeric_limits<double>::lowest();
+    for (int i = first; i <= last; ++i) {
+        low = qMin(low, m_candles.at(i).low);
+        high = qMax(high, m_candles.at(i).high);
+    }
+    if (!(high > low)) {
+        low -= 1.0;
+        high += 1.0;
+    }
+
+    const double padding = (high - low) * 0.08;
+    m_viewMin = low - padding;
+    m_viewMax = high + padding;
+
+    const double step = niceStep((m_viewMax - m_viewMin) / 6.0);
+    m_priceDecimals = decimalsForStep(step);
+
+    for (double price = std::ceil(m_viewMin / step) * step;
+         price <= m_viewMax + step * 1e-6; price += step) {
+        QVariantMap tick;
+        tick.insert(QStringLiteral("price"), price);
+        tick.insert(QStringLiteral("label"), formatPrice(price));
+        tick.insert(QStringLiteral("y"), yForPrice(price));
+        m_priceTicks.append(tick);
+    }
+
+    int barStep = 1;
+    while (barStep * m_barSpacing < 90.0) {
+        barStep *= 2;
+    }
+    for (int index = ((first + barStep - 1) / barStep) * barStep; index <= last; index += barStep) {
+        const double x = xForIndex(index);
+        if (x < 8.0 || x > pw - 8.0) {
+            continue;
+        }
+        QVariantMap tick;
+        tick.insert(QStringLiteral("x"), x);
+        tick.insert(QStringLiteral("label"), formatTime(m_candles.at(index).openTime));
+        m_timeTicks.append(tick);
+    }
+
+    emit priceTicksChanged();
+    emit timeTicksChanged();
+}
+
+void ChartItem::updateCrosshair(const QPointF &pos)
+{
+    const double pw = plotWidth();
+    const double ph = plotHeight();
+
+    if (m_candles.isEmpty() || pos.x() < 0.0 || pos.y() < 0.0 || pos.x() > pw || pos.y() > ph) {
+        clearCrosshair();
+        return;
+    }
+
+    int index = int(std::llround(m_endIndex - (pw - pos.x()) / m_barSpacing));
+    index = qBound(0, index, int(m_candles.size()) - 1);
+
+    const double price = priceAtY(pos.y());
+    m_crosshairX = xForIndex(index);
+    m_crosshairY = pos.y();
+    m_crosshairPriceLabel = formatPrice(price);
+    m_hoverInfo = candleMap(m_candles.at(index), price);
+    m_crosshairVisible = true;
+
+    emit crosshairChanged();
+    emit hoverInfoChanged();
+    update();
+}
+
+void ChartItem::clearCrosshair()
+{
+    if (!m_crosshairVisible) {
+        return;
+    }
+    m_crosshairVisible = false;
+    m_hoverInfo.clear();
+    emit crosshairChanged();
+    emit hoverInfoChanged();
+    update();
+}
+
+void ChartItem::resetView()
+{
+    m_barSpacing = 9.0;
+    m_endIndex = double(m_candles.size()) + 2.0;
+    clampEndIndex();
+    if (m_hovering) {
+        updateCrosshair(m_lastHoverPos);
+    }
+    notifyViewChanged();
+}
+
+void ChartItem::clampEndIndex()
+{
+    const double barsVisible = plotWidth() > 1.0 ? plotWidth() / m_barSpacing : 120.0;
+    const double minEnd = barsVisible;
+    const double maxEnd = qMax(minEnd, double(m_candles.size()) + barsVisible * 0.8);
+    m_endIndex = qBound(minEnd, m_endIndex, maxEnd);
+}
+
+void ChartItem::notifyViewChanged()
+{
+    updateTicks();
+    update();
+}
+
+double ChartItem::xForIndex(double index) const
+{
+    return plotWidth() - (m_endIndex - index) * m_barSpacing;
+}
+
+double ChartItem::yForPrice(double price) const
+{
+    const double range = m_viewMax - m_viewMin;
+    if (range <= 0.0) {
+        return plotHeight() / 2.0;
+    }
+    return plotHeight() * (1.0 - (price - m_viewMin) / range);
+}
+
+double ChartItem::priceAtY(double y) const
+{
+    const double ph = plotHeight();
+    if (ph <= 0.0) {
+        return m_viewMin;
+    }
+    return m_viewMin + (1.0 - y / ph) * (m_viewMax - m_viewMin);
+}
+
+QVariantMap ChartItem::candleMap(const Candle &candle, double price) const
+{
+    QVariantMap map;
+    map.insert(QStringLiteral("time"), candle.openTime);
+    map.insert(QStringLiteral("open"), candle.open);
+    map.insert(QStringLiteral("high"), candle.high);
+    map.insert(QStringLiteral("low"), candle.low);
+    map.insert(QStringLiteral("close"), candle.close);
+    map.insert(QStringLiteral("volume"), candle.volume);
+    map.insert(QStringLiteral("price"), price);
+    map.insert(QStringLiteral("priceLabel"), formatPrice(price));
+    return map;
+}
+
+QString ChartItem::formatPrice(double price) const
+{
+    return QString::number(price, 'f', m_priceDecimals);
+}
+
+QString ChartItem::formatTime(qint64 ms) const
+{
+    const QString interval = m_interval.toLower();
+    const QString format = (interval.endsWith(QLatin1Char('d')) || interval.endsWith(QLatin1Char('w')))
+        ? QStringLiteral("MM-dd")
+        : QStringLiteral("HH:mm");
+    return QDateTime::fromMSecsSinceEpoch(ms).toString(format);
+}

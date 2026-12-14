@@ -14,6 +14,17 @@ qt_add_executable(MyTradingView
     src/main.cpp
     src/services/LanguageManager.h
     src/services/LanguageManager.cpp
+    src/core/Candle.h
+    src/core/SampleSeries.h
+    src/core/SampleSeries.cpp
+    src/chart/ChartItem.h
+    src/chart/ChartItem.cpp
+)
+
+target_include_directories(MyTradingView PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/chart
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core
 )
 
 # 主题为 QML 单例，需在加入模块前声明

@@ -1,0 +1,41 @@
+# 构建产物
+build/
+build-*/
+out/
+CMakeFiles/
+CMakeCache.txt
+CMakeUserPresets.json
+
+# Qt / QML 生成物
+*.qm
+*.qmlc
+*.jsc
+.qmake.stash
+qmlcache/
+
+# 编译中间文件
+*.o
+*.obj
+*.pdb
+*.ilk
+*.exe
+*.dll
+*.lib
+*.a
+*.so
+*.dylib
+
+# 编辑器 / IDE
+.vs/
+.vscode/
+.idea/
+*.autosave
+
+# 系统
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# 临时
+*.log
+.screenshots/

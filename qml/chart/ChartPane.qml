@@ -68,6 +68,9 @@ Rectangle {
             symbol: pane.symbol
             interval: pane.interval
             overlays: ChartSettings.overlays
+            activeTool: ChartSettings.drawingTool
+            drawingColor: Theme.accent
+            onToolFinished: ChartSettings.drawingTool = ""
         }
 
         Rectangle {

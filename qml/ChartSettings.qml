@@ -10,6 +10,8 @@ QtObject {
 
     property string subIndicator: "macd"
 
+    property string drawingTool: ""
+
     property var subParams: ({
         "vol": ({}),
         "macd": ({ fast: 12, slow: 26, signal: 9 }),

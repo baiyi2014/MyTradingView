@@ -28,6 +28,8 @@ class ChartItem : public QQuickItem
     Q_PROPERTY(QVariantList overlayLegend READ overlayLegend NOTIFY overlayLegendChanged)
     Q_PROPERTY(qreal barSpacing READ barSpacing NOTIFY viewportChanged)
     Q_PROPERTY(double endIndex READ endIndex NOTIFY viewportChanged)
+    Q_PROPERTY(QString activeTool READ activeTool WRITE setActiveTool NOTIFY activeToolChanged)
+    Q_PROPERTY(QColor drawingColor READ drawingColor WRITE setDrawingColor NOTIFY drawingColorChanged)
 
     Q_PROPERTY(QColor upColor READ upColor WRITE setUpColor NOTIFY colorsChanged)
     Q_PROPERTY(QColor downColor READ downColor WRITE setDownColor NOTIFY colorsChanged)
@@ -67,6 +69,12 @@ public:
     qreal barSpacing() const { return m_barSpacing; }
     double endIndex() const { return m_endIndex; }
 
+    QString activeTool() const { return m_activeTool; }
+    void setActiveTool(const QString &tool);
+
+    QColor drawingColor() const { return m_drawingColor; }
+    void setDrawingColor(const QColor &color);
+
     QColor upColor() const { return m_upColor; }
     void setUpColor(const QColor &color);
 
@@ -102,6 +110,9 @@ signals:
     void overlaysChanged();
     void overlayLegendChanged();
     void viewportChanged();
+    void activeToolChanged();
+    void drawingColorChanged();
+    void toolFinished();
     void colorsChanged();
     void insetsChanged();
     void plotSizeChanged();
@@ -123,8 +134,31 @@ protected:
     void wheelEvent(QWheelEvent *event) override;
     void hoverMoveEvent(QHoverEvent *event) override;
     void hoverLeaveEvent(QHoverEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
 
 private:
+    struct DrawingPoint
+    {
+        double index = 0.0;
+        double price = 0.0;
+    };
+
+    struct Drawing
+    {
+        QString type;
+        DrawingPoint a;
+        DrawingPoint b;
+    };
+
+    struct PersistedDrawing
+    {
+        QString type;
+        qint64 time1 = 0;
+        qint64 time2 = 0;
+        double price1 = 0.0;
+        double price2 = 0.0;
+    };
+
     void updateTicks();
     void updateCrosshair(const QPointF &pos);
     void clearCrosshair();
@@ -136,6 +170,19 @@ private:
     void applySeriesUpdate();
     void recomputeOverlays();
     void updateOverlayLegend();
+
+    void syncDrawingsWithData();
+    void loadDrawings();
+    void saveDrawings();
+    void remapDrawings();
+    void beginDrawAt(const QPointF &pos);
+    void updatePendingDraw(const QPointF &pos);
+    void finishDraw();
+    int hitTest(const QPointF &pos) const;
+    DrawingPoint dataPointAt(const QPointF &pos) const;
+    QPointF screenPoint(const DrawingPoint &point) const;
+    qint64 timeForIndex(double index) const;
+    double indexForTime(qint64 time) const;
 
     double xForIndex(double index) const;
     double yForPrice(double price) const;
@@ -184,4 +231,16 @@ private:
     double m_dragStartEndIndex = 0.0;
     QPointF m_lastHoverPos;
     bool m_hovering = false;
+
+    QString m_activeTool;
+    QColor m_drawingColor = QColor(QStringLiteral("#2962ff"));
+    QVector<Drawing> m_drawings;
+    QVector<PersistedDrawing> m_persistedDrawings;
+    QString m_drawingSymbol;
+    int m_selectedDrawing = -1;
+    bool m_drawingPending = false;
+    Drawing m_pendingDrawing;
+    bool m_draggingDrawing = false;
+    Drawing m_dragOrigin;
+    QPointF m_dragStartPos;
 };

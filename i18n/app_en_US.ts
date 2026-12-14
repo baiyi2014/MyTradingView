@@ -43,7 +43,7 @@
     </message>
     <message>
         <source>垂直线</source>
-        <translation>Vertical line</translation>
+        <translation type="vanished">Vertical line</translation>
     </message>
     <message>
         <source>矩形</source>
@@ -51,7 +51,7 @@
     </message>
     <message>
         <source>平行通道</source>
-        <translation>Parallel channel</translation>
+        <translation type="vanished">Parallel channel</translation>
     </message>
     <message>
         <source>斐波那契回撤</source>
@@ -59,11 +59,11 @@
     </message>
     <message>
         <source>文本</source>
-        <translation>Text</translation>
+        <translation type="vanished">Text</translation>
     </message>
     <message>
         <source>测量</source>
-        <translation>Measure</translation>
+        <translation type="vanished">Measure</translation>
     </message>
 </context>
 <context>

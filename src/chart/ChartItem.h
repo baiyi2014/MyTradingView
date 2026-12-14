@@ -9,14 +9,20 @@
 #include <QtQml/qqmlregistration.h>
 
 #include "core/Candle.h"
+#include "core/SeriesKey.h"
 
 class QSGNode;
+class MarketDataHub;
 
 // 图表渲染项：SceneGraph 绘制 K 线，视口缩放/平移/十字光标，向 QML 提供坐标刻度。
 class ChartItem : public QQuickItem
 {
     Q_OBJECT
     QML_ELEMENT
+
+    Q_PROPERTY(QString symbol READ symbol WRITE setSymbol NOTIFY symbolChanged)
+    Q_PROPERTY(QString interval READ interval WRITE setInterval NOTIFY intervalChanged)
+    Q_PROPERTY(QObject *marketData READ marketData WRITE setMarketData NOTIFY marketDataChanged)
 
     Q_PROPERTY(QColor upColor READ upColor WRITE setUpColor NOTIFY colorsChanged)
     Q_PROPERTY(QColor downColor READ downColor WRITE setDownColor NOTIFY colorsChanged)
@@ -39,6 +45,15 @@ class ChartItem : public QQuickItem
 
 public:
     explicit ChartItem(QQuickItem *parent = nullptr);
+
+    QString symbol() const { return m_symbol; }
+    void setSymbol(const QString &symbol);
+
+    QString interval() const { return m_interval; }
+    void setInterval(const QString &interval);
+
+    QObject *marketData() const;
+    void setMarketData(QObject *marketData);
 
     QColor upColor() const { return m_upColor; }
     void setUpColor(const QColor &color);
@@ -69,6 +84,9 @@ public:
     Q_INVOKABLE void loadDemoData(const QString &symbol, const QString &interval, int barCount = 600);
 
 signals:
+    void symbolChanged();
+    void intervalChanged();
+    void marketDataChanged();
     void colorsChanged();
     void insetsChanged();
     void plotSizeChanged();
@@ -98,6 +116,9 @@ private:
     void resetView();
     void clampEndIndex();
     void notifyViewChanged();
+    void resubscribe();
+    void applySeriesReset(const QVector<Candle> &candles);
+    void applySeriesUpdate();
 
     double xForIndex(double index) const;
     double yForPrice(double price) const;
@@ -110,6 +131,10 @@ private:
     QVector<Candle> m_candles;
     QString m_symbol = QStringLiteral("BTCUSDT");
     QString m_interval = QStringLiteral("1h");
+
+    MarketDataHub *m_hub = nullptr;
+    SeriesKey m_subscribedKey;
+    bool m_subscribed = false;
 
     double m_barSpacing = 9.0;
     double m_endIndex = 0.0;

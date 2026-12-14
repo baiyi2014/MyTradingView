@@ -5,6 +5,7 @@
 #include <QQuickStyle>
 #include <QScreen>
 
+#include "data/MarketDataHub.h"
 #include "services/LanguageManager.h"
 
 int main(int argc, char *argv[])
@@ -22,8 +23,11 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
 
-    LanguageManager languageManager(&engine);
-    engine.rootContext()->setContextProperty(QStringLiteral("LanguageManager"), &languageManager);
+    auto *languageManager = new LanguageManager(&engine, &engine);
+    engine.rootContext()->setContextProperty(QStringLiteral("LanguageManager"), languageManager);
+
+    auto *marketDataHub = new MarketDataHub(&engine);
+    engine.rootContext()->setContextProperty(QStringLiteral("MarketDataHub"), marketDataHub);
 
     const QRect available = QGuiApplication::primaryScreen()->availableGeometry();
     engine.rootContext()->setContextProperty(QStringLiteral("initialWindowWidth"),

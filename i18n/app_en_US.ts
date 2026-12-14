@@ -20,11 +20,11 @@
     <name>ChartPane</name>
     <message>
         <source>图表区域</source>
-        <translation>Chart area</translation>
+        <translation type="vanished">Chart area</translation>
     </message>
     <message>
         <source>K 线渲染将在 M1 阶段接入</source>
-        <translation>Candlestick rendering arrives in M1</translation>
+        <translation type="vanished">Candlestick rendering arrives in M1</translation>
     </message>
 </context>
 <context>
@@ -115,7 +115,7 @@
     </message>
     <message>
         <source>K 线 0</source>
-        <translation>Bars 0</translation>
+        <translation type="vanished">Bars 0</translation>
     </message>
     <message>
         <source>延迟 —</source>
@@ -124,6 +124,14 @@
     <message>
         <source>最后更新 —</source>
         <translation>Last update —</translation>
+    </message>
+    <message>
+        <source>已连接</source>
+        <translation>Connected</translation>
+    </message>
+    <message>
+        <source>K 线 %1</source>
+        <translation>Bars %1</translation>
     </message>
 </context>
 <context>

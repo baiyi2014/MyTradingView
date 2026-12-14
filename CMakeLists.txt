@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 LinguistTools)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 Network WebSockets LinguistTools)
 
 qt_standard_project_setup(REQUIRES 6.5)
 
@@ -15,8 +15,14 @@ qt_add_executable(MyTradingView
     src/services/LanguageManager.h
     src/services/LanguageManager.cpp
     src/core/Candle.h
+    src/core/SeriesKey.h
     src/core/SampleSeries.h
     src/core/SampleSeries.cpp
+    src/data/IDataSource.h
+    src/data/BinanceAdapter.h
+    src/data/BinanceAdapter.cpp
+    src/data/MarketDataHub.h
+    src/data/MarketDataHub.cpp
     src/chart/ChartItem.h
     src/chart/ChartItem.cpp
 )
@@ -78,6 +84,8 @@ qt_add_resources(MyTradingView "translations"
 target_link_libraries(MyTradingView PRIVATE
     Qt6::Quick
     Qt6::QuickControls2
+    Qt6::Network
+    Qt6::WebSockets
 )
 
 # 开发期保留控制台以便查看 QML 日志，发布打包时再改为 TRUE

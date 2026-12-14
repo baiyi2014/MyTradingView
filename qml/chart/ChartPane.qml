@@ -26,9 +26,6 @@ Rectangle {
     color: Theme.panelBg
     clip: true
 
-    onSymbolChanged: chart.loadDemoData(symbol, interval, 600)
-    onIntervalChanged: chart.loadDemoData(symbol, interval, 600)
-
     // 网格位于 K 线之下
     Repeater {
         model: chart.priceTicks
@@ -59,8 +56,9 @@ Rectangle {
         timeAxisHeight: pane.timeAxisHeight
         upColor: Theme.up
         downColor: Theme.down
-
-        Component.onCompleted: loadDemoData(pane.symbol, pane.interval, 600)
+        marketData: MarketDataHub
+        symbol: pane.symbol
+        interval: pane.interval
     }
 
     // 价格轴

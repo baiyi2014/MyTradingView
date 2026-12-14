@@ -1,0 +1,53 @@
+#pragma once
+
+#include <QHash>
+#include <QObject>
+#include <QVector>
+
+#include "core/Candle.h"
+#include "core/SeriesKey.h"
+
+class BinanceAdapter;
+
+// 行情中枢：管理序列订阅计数、历史加载与增量合并，向图表广播更新。
+class MarketDataHub : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool online READ online NOTIFY onlineChanged)
+    Q_PROPERTY(int barCount READ barCount NOTIFY barCountChanged)
+
+public:
+    explicit MarketDataHub(QObject *parent = nullptr);
+
+    bool online() const { return m_online; }
+    int barCount() const { return m_barCount; }
+
+    void subscribe(const SeriesKey &key);
+    void unsubscribe(const SeriesKey &key);
+    QVector<Candle> candles(const SeriesKey &key) const;
+
+signals:
+    void seriesChanged(const SeriesKey &key, bool reset);
+    void seriesLoadFailed(const SeriesKey &key);
+    void onlineChanged();
+    void barCountChanged();
+
+private:
+    struct SeriesState
+    {
+        QVector<Candle> candles;
+        int refCount = 0;
+        bool loading = false;
+    };
+
+    static QString cacheKey(const SeriesKey &key);
+
+    void handleHistory(const SeriesKey &key, const QVector<Candle> &candles);
+    void handleHistoryFailed(const SeriesKey &key);
+    void handleCandle(const SeriesKey &key, const Candle &candle);
+
+    BinanceAdapter *m_binance = nullptr;
+    QHash<QString, SeriesState> m_series;
+    int m_barCount = 0;
+    bool m_online = false;
+};

@@ -16,6 +16,7 @@
 #include <limits>
 
 #include "core/SampleSeries.h"
+#include "data/MarketDataHub.h"
 
 namespace {
 
@@ -150,6 +151,151 @@ qreal ChartItem::plotWidth() const
 qreal ChartItem::plotHeight() const
 {
     return qMax<qreal>(0.0, height() - m_timeAxisHeight);
+}
+
+void ChartItem::setSymbol(const QString &symbol)
+{
+    const QString normalized = symbol.trimmed().toUpper();
+    if (normalized == m_symbol) {
+        return;
+    }
+    m_symbol = normalized;
+    emit symbolChanged();
+    resubscribe();
+}
+
+void ChartItem::setInterval(const QString &interval)
+{
+    if (interval == m_interval) {
+        return;
+    }
+    m_interval = interval;
+    emit intervalChanged();
+    resubscribe();
+}
+
+QObject *ChartItem::marketData() const
+{
+    return m_hub;
+}
+
+void ChartItem::setMarketData(QObject *marketData)
+{
+    auto *hub = qobject_cast<MarketDataHub *>(marketData);
+    if (hub == m_hub) {
+        return;
+    }
+
+    if (m_hub) {
+        disconnect(m_hub, nullptr, this, nullptr);
+        if (m_subscribed) {
+            m_hub->unsubscribe(m_subscribedKey);
+            m_subscribed = false;
+        }
+    }
+
+    m_hub = hub;
+
+    if (m_hub) {
+        connect(m_hub, &MarketDataHub::seriesChanged, this,
+                [this](const SeriesKey &key, bool reset) {
+                    if (!m_hub || !m_subscribed || key != m_subscribedKey) {
+                        return;
+                    }
+                    if (reset) {
+                        applySeriesReset(m_hub->candles(key));
+                    } else {
+                        applySeriesUpdate();
+                    }
+                });
+        connect(m_hub, &MarketDataHub::seriesLoadFailed, this,
+                [this](const SeriesKey &key) {
+                    if (!m_subscribed || key != m_subscribedKey) {
+                        return;
+                    }
+                    if (m_candles.isEmpty()) {
+                        loadDemoData(m_symbol, m_interval);
+                    }
+                });
+    }
+
+    emit marketDataChanged();
+    resubscribe();
+}
+
+void ChartItem::resubscribe()
+{
+    if (!m_hub || m_symbol.isEmpty() || m_interval.isEmpty()) {
+        return;
+    }
+
+    const SeriesKey key { m_symbol, m_interval };
+    if (m_subscribed && key == m_subscribedKey) {
+        return;
+    }
+    if (m_subscribed) {
+        m_hub->unsubscribe(m_subscribedKey);
+    }
+
+    m_subscribedKey = key;
+    m_subscribed = true;
+    m_hub->subscribe(key);
+
+    const QVector<Candle> cached = m_hub->candles(key);
+    if (!cached.isEmpty()) {
+        applySeriesReset(cached);
+    } else {
+        // 历史尚未返回时先用示例数据占位，避免空图。
+        loadDemoData(m_symbol, m_interval);
+    }
+}
+
+void ChartItem::applySeriesReset(const QVector<Candle> &candles)
+{
+    if (candles.isEmpty()) {
+        return;
+    }
+
+    m_candles = candles;
+    m_barSpacing = 9.0;
+    m_endIndex = double(m_candles.size()) + 2.0;
+    clampEndIndex();
+
+    m_lastBarInfo = candleMap(m_candles.constLast(), m_candles.constLast().close);
+
+    emit barCountChanged();
+    emit lastBarInfoChanged();
+    notifyViewChanged();
+}
+
+void ChartItem::applySeriesUpdate()
+{
+    if (!m_hub || !m_subscribed) {
+        return;
+    }
+
+    const QVector<Candle> candles = m_hub->candles(m_subscribedKey);
+    if (candles.isEmpty()) {
+        return;
+    }
+
+    const int oldSize = int(m_candles.size());
+    const double rightMargin = m_endIndex - double(oldSize);
+    m_candles = candles;
+
+    if (oldSize == 0) {
+        m_endIndex = double(m_candles.size()) + 2.0;
+    } else if (rightMargin < 3.0) {
+        // 视图停留在最新处时跟随新 K 线右移。
+        m_endIndex += double(m_candles.size() - oldSize);
+    }
+    clampEndIndex();
+
+    m_lastBarInfo = candleMap(m_candles.constLast(), m_candles.constLast().close);
+
+    emit barCountChanged();
+    emit lastBarInfoChanged();
+    notifyViewChanged();
 }
 
 void ChartItem::loadDemoData(const QString &symbol, const QString &interval, int barCount)

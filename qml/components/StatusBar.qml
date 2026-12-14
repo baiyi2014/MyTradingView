@@ -26,11 +26,11 @@ Rectangle {
             Layout.preferredWidth: 7
             Layout.preferredHeight: 7
             radius: 3.5
-            color: Theme.textSecondary
+            color: MarketDataHub.online ? Theme.up : Theme.textSecondary
         }
 
         Text {
-            text: qsTr("未连接")
+            text: MarketDataHub.online ? qsTr("已连接") : qsTr("未连接")
             color: Theme.textSecondary
             font.pixelSize: 11
             font.family: Theme.fontFamily
@@ -43,7 +43,7 @@ Rectangle {
         }
 
         Text {
-            text: qsTr("K 线 0")
+            text: qsTr("K 线 %1").arg(MarketDataHub.barCount)
             color: Theme.textSecondary
             font.pixelSize: 11
             font.family: Theme.fontFamily

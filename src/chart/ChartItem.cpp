@@ -61,7 +61,8 @@ void appendRect(QVector<QPointF> &out, double x, double y, double width, double 
     out.append(QPointF(x, y + height));
 }
 
-void syncGeometryNode(QSGGeometryNode *node, const QVector<QPointF> &vertices, const QColor &color)
+void syncGeometryNode(QSGGeometryNode *node, const QVector<QPointF> &vertices, const QColor &color,
+                      QSGGeometry::DrawingMode mode = QSGGeometry::DrawTriangles)
 {
     auto *material = static_cast<QSGFlatColorMaterial *>(node->material());
     if (!material) {
@@ -74,10 +75,10 @@ void syncGeometryNode(QSGGeometryNode *node, const QVector<QPointF> &vertices, c
     auto *geometry = node->geometry();
     if (!geometry) {
         geometry = new QSGGeometry(QSGGeometry::defaultAttributes_Point2D(), 0);
-        geometry->setDrawingMode(QSGGeometry::DrawTriangles);
         node->setGeometry(geometry);
         node->setFlag(QSGNode::OwnsGeometry, true);
     }
+    geometry->setDrawingMode(mode);
 
     geometry->allocate(vertices.size());
     auto *vertexData = geometry->vertexDataAsPoint2D();
@@ -263,6 +264,7 @@ void ChartItem::applySeriesReset(const QVector<Candle> &candles)
 
     m_lastBarInfo = candleMap(m_candles.constLast(), m_candles.constLast().close);
 
+    recomputeOverlays();
     emit barCountChanged();
     emit lastBarInfoChanged();
     notifyViewChanged();
@@ -293,9 +295,68 @@ void ChartItem::applySeriesUpdate()
 
     m_lastBarInfo = candleMap(m_candles.constLast(), m_candles.constLast().close);
 
+    recomputeOverlays();
     emit barCountChanged();
     emit lastBarInfoChanged();
     notifyViewChanged();
+}
+
+void ChartItem::setOverlays(const QVariantList &overlays)
+{
+    m_overlays = overlays;
+    emit overlaysChanged();
+    recomputeOverlays();
+    update();
+}
+
+void ChartItem::recomputeOverlays()
+{
+    m_overlayLines.clear();
+    for (const QVariant &item : m_overlays) {
+        const QVariantMap spec = item.toMap();
+        const QString id = spec.value(QStringLiteral("id")).toString();
+        if (id.isEmpty()) {
+            continue;
+        }
+        const QVariantMap params = spec.value(QStringLiteral("params")).toMap();
+        const IndicatorResult result = IndicatorEngine::compute(id, params, m_candles);
+        for (const IndicatorLine &line : result.lines) {
+            if (!line.histogram) {
+                m_overlayLines.append(line);
+            }
+        }
+    }
+    updateOverlayLegend();
+}
+
+void ChartItem::updateOverlayLegend()
+{
+    QVariantList legend;
+    if (!m_candles.isEmpty() && !m_overlayLines.isEmpty()) {
+        int index = m_crosshairVisible ? m_hoverIndex : int(m_candles.size()) - 1;
+        index = qBound(0, index, int(m_candles.size()) - 1);
+
+        for (const IndicatorLine &line : m_overlayLines) {
+            if (index >= line.values.size()) {
+                continue;
+            }
+            const double value = line.values.at(index);
+            if (!std::isfinite(value)) {
+                continue;
+            }
+            QVariantMap entry;
+            entry.insert(QStringLiteral("name"), line.name);
+            entry.insert(QStringLiteral("color"), line.color);
+            entry.insert(QStringLiteral("value"), QString::number(value, 'f', m_priceDecimals));
+            legend.append(entry);
+        }
+    }
+
+    if (legend == m_overlayLegend) {
+        return;
+    }
+    m_overlayLegend = legend;
+    emit overlayLegendChanged();
 }
 
 void ChartItem::loadDemoData(const QString &symbol, const QString &interval, int barCount)
@@ -311,6 +372,7 @@ void ChartItem::loadDemoData(const QString &symbol, const QString &interval, int
     m_lastBarInfo = m_candles.isEmpty() ? QVariantMap()
                                         : candleMap(m_candles.constLast(), m_candles.constLast().close);
 
+    recomputeOverlays();
     emit barCountChanged();
     emit lastBarInfoChanged();
     notifyViewChanged();
@@ -333,12 +395,10 @@ QSGNode *ChartItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     QSGNode *root = oldNode;
     if (!root) {
         root = new QSGNode;
-        auto *upNode = new QSGGeometryNode;
-        auto *downNode = new QSGGeometryNode;
-        syncGeometryNode(upNode, {}, m_upColor);
-        syncGeometryNode(downNode, {}, m_downColor);
-        root->appendChildNode(upNode);
-        root->appendChildNode(downNode);
+    }
+    while (QSGNode *child = root->firstChild()) {
+        root->removeChildNode(child);
+        delete child;
     }
 
     QVector<QPointF> upVertices;
@@ -376,11 +436,31 @@ QSGNode *ChartItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         }
     }
 
-    auto *upNode = static_cast<QSGGeometryNode *>(root->firstChild());
-    auto *downNode = static_cast<QSGGeometryNode *>(upNode->nextSibling());
-
+    auto *upNode = new QSGGeometryNode;
     syncGeometryNode(upNode, upVertices, m_upColor);
+    root->appendChildNode(upNode);
+
+    auto *downNode = new QSGGeometryNode;
     syncGeometryNode(downNode, downVertices, m_downColor);
+    root->appendChildNode(downNode);
+
+    for (const IndicatorLine &line : m_overlayLines) {
+        QVector<QPointF> vertices;
+        const int count = qMin(line.values.size(), m_candles.size());
+        for (int i = 0; i < count; ++i) {
+            const double value = line.values.at(i);
+            if (!std::isfinite(value)) {
+                continue;
+            }
+            vertices.append(QPointF(xForIndex(i), yForPrice(value)));
+        }
+        if (vertices.size() < 2) {
+            continue;
+        }
+        auto *lineNode = new QSGGeometryNode;
+        syncGeometryNode(lineNode, vertices, line.color, QSGGeometry::DrawLineStrip);
+        root->appendChildNode(lineNode);
+    }
 
     return root;
 }
@@ -407,6 +487,7 @@ void ChartItem::mouseMoveEvent(QMouseEvent *event)
             updateCrosshair(event->position());
         }
         updateTicks();
+        emit viewportChanged();
         update();
     } else {
         updateCrosshair(event->position());
@@ -451,6 +532,7 @@ void ChartItem::wheelEvent(QWheelEvent *event)
         updateCrosshair(event->position());
     }
     updateTicks();
+    emit viewportChanged();
     update();
     event->accept();
 }
@@ -540,6 +622,7 @@ void ChartItem::updateTicks()
 
     emit priceTicksChanged();
     emit timeTicksChanged();
+    updateOverlayLegend();
 }
 
 void ChartItem::updateCrosshair(const QPointF &pos)
@@ -559,9 +642,11 @@ void ChartItem::updateCrosshair(const QPointF &pos)
     m_crosshairX = xForIndex(index);
     m_crosshairY = pos.y();
     m_crosshairPriceLabel = formatPrice(price);
+    m_hoverIndex = index;
     m_hoverInfo = candleMap(m_candles.at(index), price);
     m_crosshairVisible = true;
 
+    updateOverlayLegend();
     emit crosshairChanged();
     emit hoverInfoChanged();
     update();
@@ -573,7 +658,9 @@ void ChartItem::clearCrosshair()
         return;
     }
     m_crosshairVisible = false;
+    m_hoverIndex = -1;
     m_hoverInfo.clear();
+    updateOverlayLegend();
     emit crosshairChanged();
     emit hoverInfoChanged();
     update();
@@ -600,6 +687,7 @@ void ChartItem::clampEndIndex()
 
 void ChartItem::notifyViewChanged()
 {
+    emit viewportChanged();
     updateTicks();
     update();
 }

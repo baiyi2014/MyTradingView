@@ -1,7 +1,7 @@
 import QtQuick
 import MyTradingView
 
-// 图表面板：SceneGraph K 线 + 网格 + 价格轴/时间轴 + 十字光标与图例。
+// 图表面板：主图（K 线 + 叠加指标 + 副图指标），共享同一视口。
 Rectangle {
     id: pane
 
@@ -9,6 +9,9 @@ Rectangle {
     property string interval: "1h"
     readonly property int priceAxisWidth: 58
     readonly property int timeAxisHeight: 22
+    readonly property int subPaneHeight: 150
+    readonly property bool hasSub: ChartSettings.subIndicator !== ""
+    readonly property int mainHeight: hasSub ? Math.max(120, height - subPaneHeight) : height
 
     readonly property var activeInfo: chart.crosshairVisible ? chart.hoverInfo : chart.lastBarInfo
     readonly property bool infoUp: {
@@ -26,174 +29,209 @@ Rectangle {
     color: Theme.panelBg
     clip: true
 
-    // 网格位于 K 线之下
-    Repeater {
-        model: chart.priceTicks
-        delegate: Rectangle {
-            x: 0
-            y: Math.round(modelData.y)
-            width: chart.plotWidth
-            height: 1
-            color: Theme.grid
-        }
-    }
+    Item {
+        id: mainArea
 
-    Repeater {
-        model: chart.timeTicks
-        delegate: Rectangle {
-            x: Math.round(modelData.x)
-            y: 0
-            width: 1
-            height: chart.plotHeight
-            color: Theme.grid
-        }
-    }
-
-    ChartItem {
-        id: chart
-        anchors.fill: parent
-        priceAxisWidth: pane.priceAxisWidth
-        timeAxisHeight: pane.timeAxisHeight
-        upColor: Theme.up
-        downColor: Theme.down
-        marketData: MarketDataHub
-        symbol: pane.symbol
-        interval: pane.interval
-    }
-
-    // 价格轴
-    Rectangle {
-        x: chart.plotWidth
-        y: 0
-        width: pane.priceAxisWidth
-        height: chart.plotHeight
-        color: Theme.panelBg
-
-        Rectangle {
-            anchors.left: parent.left
-            width: 1
-            height: parent.height
-            color: Theme.border
-        }
+        width: parent.width
+        height: pane.mainHeight
 
         Repeater {
             model: chart.priceTicks
-            delegate: Text {
-                anchors.right: parent.right
-                anchors.rightMargin: 8
-                y: Math.round(modelData.y) - height / 2
-                text: modelData.label
+            delegate: Rectangle {
+                x: 0
+                y: Math.round(modelData.y)
+                width: chart.plotWidth
+                height: 1
+                color: Theme.grid
+            }
+        }
+
+        Repeater {
+            model: chart.timeTicks
+            delegate: Rectangle {
+                x: Math.round(modelData.x)
+                y: 0
+                width: 1
+                height: chart.plotHeight
+                color: Theme.grid
+            }
+        }
+
+        ChartItem {
+            id: chart
+            anchors.fill: parent
+            priceAxisWidth: pane.priceAxisWidth
+            timeAxisHeight: pane.hasSub ? 0 : pane.timeAxisHeight
+            upColor: Theme.up
+            downColor: Theme.down
+            marketData: MarketDataHub
+            symbol: pane.symbol
+            interval: pane.interval
+            overlays: ChartSettings.overlays
+        }
+
+        Rectangle {
+            x: chart.plotWidth
+            y: 0
+            width: pane.priceAxisWidth
+            height: chart.plotHeight
+            color: Theme.panelBg
+
+            Rectangle {
+                anchors.left: parent.left
+                width: 1
+                height: parent.height
+                color: Theme.border
+            }
+
+            Repeater {
+                model: chart.priceTicks
+                delegate: Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    y: Math.round(modelData.y) - height / 2
+                    text: modelData.label
+                    color: Theme.textSecondary
+                    font.pixelSize: 10
+                    font.family: Theme.fontFamily
+                }
+            }
+
+            Rectangle {
+                visible: chart.crosshairVisible
+                x: 1
+                y: Math.round(chart.crosshairY) - height / 2
+                width: parent.width - 1
+                height: 18
+                radius: 2
                 color: Theme.textSecondary
-                font.pixelSize: 10
-                font.family: Theme.fontFamily
+
+                Text {
+                    anchors.centerIn: parent
+                    text: chart.crosshairPriceLabel
+                    color: Theme.windowBg
+                    font.pixelSize: 10
+                    font.bold: true
+                    font.family: Theme.fontFamily
+                }
+            }
+        }
+
+        Rectangle {
+            visible: !pane.hasSub
+            x: 0
+            y: chart.plotHeight
+            width: pane.width
+            height: pane.timeAxisHeight
+            color: Theme.panelBg
+
+            Rectangle {
+                anchors.top: parent.top
+                width: parent.width
+                height: 1
+                color: Theme.border
+            }
+
+            Repeater {
+                model: chart.timeTicks
+                delegate: Text {
+                    x: Math.round(modelData.x) - width / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: modelData.label
+                    color: Theme.textSecondary
+                    font.pixelSize: 10
+                    font.family: Theme.fontFamily
+                }
             }
         }
 
         Rectangle {
             visible: chart.crosshairVisible
-            x: 1
-            y: Math.round(chart.crosshairY) - height / 2
-            width: parent.width - 1
-            height: 18
-            radius: 2
+            x: Math.round(chart.crosshairX)
+            y: 0
+            width: 1
+            height: chart.plotHeight
             color: Theme.textSecondary
+            opacity: 0.65
+        }
+
+        Rectangle {
+            visible: chart.crosshairVisible
+            x: 0
+            y: Math.round(chart.crosshairY)
+            width: chart.plotWidth
+            height: 1
+            color: Theme.textSecondary
+            opacity: 0.65
+        }
+
+        Row {
+            x: 10
+            y: 8
+            spacing: 12
 
             Text {
-                anchors.centerIn: parent
-                text: chart.crosshairPriceLabel
-                color: Theme.windowBg
-                font.pixelSize: 10
+                text: pane.symbol + " · " + pane.interval
+                color: Theme.textPrimary
+                font.pixelSize: 12
                 font.bold: true
                 font.family: Theme.fontFamily
             }
-        }
-    }
 
-    // 时间轴
-    Rectangle {
-        x: 0
-        y: chart.plotHeight
-        width: pane.width
-        height: pane.timeAxisHeight
-        color: Theme.panelBg
+            Text {
+                text: {
+                    const info = pane.activeInfo
+                    if (!info || info.open === undefined) return ""
+                    return "O " + pane.fmt(info.open) + "  H " + pane.fmt(info.high)
+                         + "  L " + pane.fmt(info.low) + "  C " + pane.fmt(info.close)
+                }
+                color: pane.infoUp ? Theme.up : Theme.down
+                font.pixelSize: 11
+                font.family: Theme.fontFamily
+            }
 
-        Rectangle {
-            anchors.top: parent.top
-            width: parent.width
-            height: 1
-            color: Theme.border
-        }
-
-        Repeater {
-            model: chart.timeTicks
-            delegate: Text {
-                x: Math.round(modelData.x) - width / 2
-                anchors.verticalCenter: parent.verticalCenter
-                text: modelData.label
+            Text {
+                text: {
+                    const info = pane.activeInfo
+                    if (!info || info.time === undefined) return ""
+                    return Qt.formatDateTime(new Date(info.time), "MM-dd HH:mm")
+                }
                 color: Theme.textSecondary
-                font.pixelSize: 10
+                font.pixelSize: 11
                 font.family: Theme.fontFamily
             }
         }
-    }
 
-    // 十字光标
-    Rectangle {
-        visible: chart.crosshairVisible
-        x: Math.round(chart.crosshairX)
-        y: 0
-        width: 1
-        height: chart.plotHeight
-        color: Theme.textSecondary
-        opacity: 0.65
-    }
+        Row {
+            x: 10
+            y: 27
+            spacing: 12
 
-    Rectangle {
-        visible: chart.crosshairVisible
-        x: 0
-        y: Math.round(chart.crosshairY)
-        width: chart.plotWidth
-        height: 1
-        color: Theme.textSecondary
-        opacity: 0.65
-    }
-
-    // 图例：悬浮时显示光标处 K 线，否则显示最新一根
-    Row {
-        x: 10
-        y: 8
-        spacing: 12
-
-        Text {
-            text: pane.symbol + " · " + pane.interval
-            color: Theme.textPrimary
-            font.pixelSize: 12
-            font.bold: true
-            font.family: Theme.fontFamily
-        }
-
-        Text {
-            text: {
-                const info = pane.activeInfo
-                if (!info || info.open === undefined) return ""
-                return "O " + pane.fmt(info.open) + "  H " + pane.fmt(info.high)
-                     + "  L " + pane.fmt(info.low) + "  C " + pane.fmt(info.close)
+            Repeater {
+                model: chart.overlayLegend
+                delegate: Text {
+                    text: modelData.name + " " + modelData.value
+                    color: modelData.color
+                    font.pixelSize: 11
+                    font.family: Theme.fontFamily
+                }
             }
-            color: pane.infoUp ? Theme.up : Theme.down
-            font.pixelSize: 11
-            font.family: Theme.fontFamily
         }
+    }
 
-        Text {
-            text: {
-                const info = pane.activeInfo
-                if (!info || info.time === undefined) return ""
-                return Qt.formatDateTime(new Date(info.time), "MM-dd HH:mm")
-            }
-            color: Theme.textSecondary
-            font.pixelSize: 11
-            font.family: Theme.fontFamily
-        }
+    IndicatorPane {
+        visible: pane.hasSub
+        y: pane.mainHeight
+        width: pane.width
+        height: pane.subPaneHeight
+        symbol: pane.symbol
+        interval: pane.interval
+        indicatorId: ChartSettings.subIndicator
+        params: ChartSettings.subParams[pane.subIndicator] !== undefined
+                ? ChartSettings.subParams[pane.subIndicator] : ({})
+        timeTicks: chart.timeTicks
+        barSpacing: chart.barSpacing
+        endIndex: chart.endIndex
     }
 
     Rectangle {

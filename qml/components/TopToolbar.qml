@@ -80,9 +80,10 @@ Rectangle {
         }
 
         TvButton {
+            id: indicatorButton
             Layout.alignment: Qt.AlignVCenter
             text: qsTr("指标")
-            onClicked: {}
+            onClicked: indicatorDialog.open()
         }
 
         Item {
@@ -121,6 +122,12 @@ Rectangle {
     SettingsPopup {
         id: settingsPopup
         x: Math.max(8, toolbar.width - width - 12)
+        y: toolbar.height + 6
+    }
+
+    IndicatorDialog {
+        id: indicatorDialog
+        x: Math.max(8, Math.round((toolbar.width - width) / 2))
         y: toolbar.height + 6
     }
 }

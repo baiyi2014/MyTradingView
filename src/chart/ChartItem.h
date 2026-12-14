@@ -10,6 +10,7 @@
 
 #include "core/Candle.h"
 #include "core/SeriesKey.h"
+#include "indicators/IndicatorEngine.h"
 
 class QSGNode;
 class MarketDataHub;
@@ -23,6 +24,10 @@ class ChartItem : public QQuickItem
     Q_PROPERTY(QString symbol READ symbol WRITE setSymbol NOTIFY symbolChanged)
     Q_PROPERTY(QString interval READ interval WRITE setInterval NOTIFY intervalChanged)
     Q_PROPERTY(QObject *marketData READ marketData WRITE setMarketData NOTIFY marketDataChanged)
+    Q_PROPERTY(QVariantList overlays READ overlays WRITE setOverlays NOTIFY overlaysChanged)
+    Q_PROPERTY(QVariantList overlayLegend READ overlayLegend NOTIFY overlayLegendChanged)
+    Q_PROPERTY(qreal barSpacing READ barSpacing NOTIFY viewportChanged)
+    Q_PROPERTY(double endIndex READ endIndex NOTIFY viewportChanged)
 
     Q_PROPERTY(QColor upColor READ upColor WRITE setUpColor NOTIFY colorsChanged)
     Q_PROPERTY(QColor downColor READ downColor WRITE setDownColor NOTIFY colorsChanged)
@@ -54,6 +59,13 @@ public:
 
     QObject *marketData() const;
     void setMarketData(QObject *marketData);
+
+    QVariantList overlays() const { return m_overlays; }
+    void setOverlays(const QVariantList &overlays);
+
+    QVariantList overlayLegend() const { return m_overlayLegend; }
+    qreal barSpacing() const { return m_barSpacing; }
+    double endIndex() const { return m_endIndex; }
 
     QColor upColor() const { return m_upColor; }
     void setUpColor(const QColor &color);
@@ -87,6 +99,9 @@ signals:
     void symbolChanged();
     void intervalChanged();
     void marketDataChanged();
+    void overlaysChanged();
+    void overlayLegendChanged();
+    void viewportChanged();
     void colorsChanged();
     void insetsChanged();
     void plotSizeChanged();
@@ -119,6 +134,8 @@ private:
     void resubscribe();
     void applySeriesReset(const QVector<Candle> &candles);
     void applySeriesUpdate();
+    void recomputeOverlays();
+    void updateOverlayLegend();
 
     double xForIndex(double index) const;
     double yForPrice(double price) const;
@@ -144,6 +161,11 @@ private:
 
     QVariantList m_priceTicks;
     QVariantList m_timeTicks;
+
+    QVariantList m_overlays;
+    QVector<IndicatorLine> m_overlayLines;
+    QVariantList m_overlayLegend;
+    int m_hoverIndex = -1;
 
     QColor m_upColor = QColor(QStringLiteral("#26a69a"));
     QColor m_downColor = QColor(QStringLiteral("#ef5350"));

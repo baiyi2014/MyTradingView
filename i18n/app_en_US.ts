@@ -67,6 +67,25 @@
     </message>
 </context>
 <context>
+    <name>IndicatorDialog</name>
+    <message>
+        <source>无</source>
+        <translation>None</translation>
+    </message>
+    <message>
+        <source>指标设置</source>
+        <translation>Indicators</translation>
+    </message>
+    <message>
+        <source>主图叠加</source>
+        <translation>Overlays</translation>
+    </message>
+    <message>
+        <source>副图</source>
+        <translation>Subchart</translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
         <source>MyTradingView · 个人行情工作区</source>

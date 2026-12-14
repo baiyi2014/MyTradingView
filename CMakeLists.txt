@@ -25,6 +25,10 @@ qt_add_executable(MyTradingView
     src/data/MarketDataHub.cpp
     src/chart/ChartItem.h
     src/chart/ChartItem.cpp
+    src/chart/IndicatorItem.h
+    src/chart/IndicatorItem.cpp
+    src/indicators/IndicatorEngine.h
+    src/indicators/IndicatorEngine.cpp
 )
 
 target_include_directories(MyTradingView PRIVATE
@@ -33,21 +37,25 @@ target_include_directories(MyTradingView PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core
 )
 
-# 主题为 QML 单例，需在加入模块前声明
+# 主题与指标配置为 QML 单例，需在加入模块前声明
 set_source_files_properties(qml/theme/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/ChartSettings.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(MyTradingView
     URI MyTradingView
     VERSION 1.0
     QML_FILES
         qml/Main.qml
+        qml/ChartSettings.qml
         qml/theme/Theme.qml
         qml/components/TvButton.qml
         qml/components/TopToolbar.qml
         qml/components/DrawingToolbar.qml
         qml/components/StatusBar.qml
         qml/components/SettingsPopup.qml
+        qml/components/IndicatorDialog.qml
         qml/chart/ChartPane.qml
+        qml/chart/IndicatorPane.qml
         qml/panels/SidePanel.qml
         qml/panels/WatchlistPanel.qml
         qml/panels/AlertPanel.qml

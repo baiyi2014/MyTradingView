@@ -274,7 +274,7 @@ TradingView/
 ├─ CMakeLists.txt
 ├─ README.md
 ├─ docs/                       # 详细设计文档（后续按需补充）
-├─ i18n/                       # 翻译源文件：app_zh_CN.ts、app_en_US.ts
+├─ i18n/                       # 翻译源文件：app_en_US.ts（源语言为中文）
 ├─ src/
 │  ├─ main.cpp
 │  ├─ core/                    # Candle、SeriesKey、Series、PeriodAggregator

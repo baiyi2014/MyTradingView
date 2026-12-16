@@ -400,7 +400,44 @@ V2 候选：市场筛选器、Bar Replay、更多数据源（股票/期货）、
 
 ---
 
-## 14. 开发约定
+## 14. 构建、运行与打包
+
+**环境要求**：Qt 6.5+（`msvc2022_64`）、Visual Studio 2022 C++ 工具链、CMake 3.21+。
+
+**构建与运行**
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+      -DCMAKE_PREFIX_PATH="D:/Qt/6.7.3/6.7.3/msvc2022_64"
+cmake --build build --config Release
+```
+
+运行前把 Qt 的 `bin` 目录加入 `PATH`（或直接运行打包产物）：
+
+```powershell
+$env:PATH = "D:/Qt/6.7.3/6.7.3/msvc2022_64/bin;$env:PATH"
+.\build\Release\MyTradingView.exe
+```
+
+**打包（windeployqt）**
+
+仓库提供 [scripts/package.ps1](scripts/package.ps1)，一条命令完成编译 + 依赖收集，产物在 `dist/MyTradingView`：
+
+```powershell
+.\scripts\package.ps1 -QtDir "D:/Qt/6.7.3/6.7.3/msvc2022_64"
+```
+
+脚本未显式指定 `-CMakeExe` 时使用 PATH 中的 `cmake`；Qt 路径也可用环境变量 `QT_DIR` 提供。等价手工步骤：
+
+```powershell
+windeployqt --release --no-translations --qmldir qml dist/MyTradingView/MyTradingView.exe
+```
+
+说明：QML 与翻译资源已编译进可执行文件，`--no-translations` 只是不额外拷贝 Qt 自带翻译；`--qmldir` 用于扫描 `QtQuick`/`QtQuick.Controls` 等模块依赖。把整个 `dist/MyTradingView` 目录拷到未安装 Qt 的 Windows 机器即可运行（需安装 VC++ 2015-2022 运行库）。程序设置保存在注册表 `HKCU\Software\MyTradingView`。
+
+---
+
+## 15. 开发约定
 
 - 模块边界：`qml/` 不直接发网络请求，不直接读写文件，全部经 C++ 服务暴露。
 - 命名：C++ `PascalCase` 类型 / `camelCase` 成员；QML 文件与组件 `PascalCase.qml`。

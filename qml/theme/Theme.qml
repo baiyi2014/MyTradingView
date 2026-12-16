@@ -1,11 +1,19 @@
 pragma Singleton
 import QtQuick
+import QtCore
 
 // 全局主题：颜色与尺寸集中管理，禁止在组件内散落硬编码色值。
 QtObject {
     id: theme
 
-    property bool dark: true
+    property Settings store: Settings {
+        category: "ui"
+        property bool dark: true
+    }
+
+    property bool dark: store.dark
+
+    onDarkChanged: store.dark = dark
 
     readonly property color windowBg: dark ? "#0d1117" : "#eef1f6"
     readonly property color panelBg: dark ? "#161b24" : "#ffffff"

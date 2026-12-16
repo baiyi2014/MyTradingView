@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtCore
 import MyTradingView
 
 ApplicationWindow {
@@ -14,9 +15,21 @@ ApplicationWindow {
     title: qsTr("MyTradingView · 个人行情工作区")
     color: Theme.windowBg
 
-    property string currentSymbol: "BTCUSDT"
-    property string currentInterval: "1h"
-    property int chartCount: 1
+    property string currentSymbol: uiSettings.lastSymbol
+    property string currentInterval: uiSettings.lastInterval
+    property int chartCount: uiSettings.chartCount
+
+    onCurrentSymbolChanged: uiSettings.lastSymbol = currentSymbol
+    onCurrentIntervalChanged: uiSettings.lastInterval = currentInterval
+    onChartCountChanged: uiSettings.chartCount = chartCount
+
+    Settings {
+        id: uiSettings
+        category: "ui"
+        property string lastSymbol: "BTCUSDT"
+        property string lastInterval: "1h"
+        property int chartCount: 1
+    }
 
     ColumnLayout {
         anchors.fill: parent

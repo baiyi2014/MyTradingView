@@ -25,6 +25,8 @@ qt_add_executable(MyTradingView
     src/data/MarketDataHub.cpp
     src/chart/ChartItem.h
     src/chart/ChartItem.cpp
+    src/chart/ChartLink.h
+    src/chart/ChartLink.cpp
     src/chart/IndicatorItem.h
     src/chart/IndicatorItem.cpp
     src/indicators/IndicatorEngine.h

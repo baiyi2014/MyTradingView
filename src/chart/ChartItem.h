@@ -45,10 +45,14 @@ class ChartItem : public QQuickItem
     Q_PROPERTY(qreal crosshairX READ crosshairX NOTIFY crosshairChanged)
     Q_PROPERTY(qreal crosshairY READ crosshairY NOTIFY crosshairChanged)
     Q_PROPERTY(QString crosshairPriceLabel READ crosshairPriceLabel NOTIFY crosshairChanged)
+    Q_PROPERTY(bool linkedCrosshairVisible READ linkedCrosshairVisible NOTIFY crosshairChanged)
+    Q_PROPERTY(qreal linkedCrosshairX READ linkedCrosshairX NOTIFY crosshairChanged)
     Q_PROPERTY(QVariantMap hoverInfo READ hoverInfo NOTIFY hoverInfoChanged)
     Q_PROPERTY(QVariantMap lastBarInfo READ lastBarInfo NOTIFY lastBarInfoChanged)
 
     Q_PROPERTY(int barCount READ barCount NOTIFY barCountChanged)
+    Q_PROPERTY(QObject *link READ link WRITE setLink NOTIFY linkChanged)
+    Q_PROPERTY(QString chartId READ chartId WRITE setChartId NOTIFY chartIdChanged)
 
 public:
     explicit ChartItem(QQuickItem *parent = nullptr);
@@ -97,9 +101,17 @@ public:
     qreal crosshairX() const { return m_crosshairX; }
     qreal crosshairY() const { return m_crosshairY; }
     QString crosshairPriceLabel() const { return m_crosshairPriceLabel; }
+    bool linkedCrosshairVisible() const { return m_linkedCrosshairVisible; }
+    qreal linkedCrosshairX() const { return m_linkedCrosshairX; }
     QVariantMap hoverInfo() const { return m_hoverInfo; }
     QVariantMap lastBarInfo() const { return m_lastBarInfo; }
     int barCount() const { return int(m_candles.size()); }
+
+    QObject *link() const { return m_link; }
+    void setLink(QObject *link);
+
+    QString chartId() const { return m_chartId; }
+    void setChartId(const QString &chartId);
 
     Q_INVOKABLE void loadDemoData(const QString &symbol, const QString &interval, int barCount = 600);
 
@@ -122,6 +134,8 @@ signals:
     void hoverInfoChanged();
     void lastBarInfoChanged();
     void barCountChanged();
+    void linkChanged();
+    void chartIdChanged();
 
 protected:
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) override;
@@ -135,6 +149,10 @@ protected:
     void hoverMoveEvent(QHoverEvent *event) override;
     void hoverLeaveEvent(QHoverEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
+
+private slots:
+    void applyLinkViewport();
+    void applyLinkCrosshair();
 
 private:
     struct DrawingPoint
@@ -231,6 +249,15 @@ private:
     double m_dragStartEndIndex = 0.0;
     QPointF m_lastHoverPos;
     bool m_hovering = false;
+
+    QObject *m_link = nullptr;
+    QString m_chartId;
+    bool m_linkedCrosshairVisible = false;
+    qreal m_linkedCrosshairX = 0.0;
+    double m_crosshairPrice = 0.0;
+
+    void publishViewport();
+    void publishCrosshair();
 
     QString m_activeTool;
     QColor m_drawingColor = QColor(QStringLiteral("#2962ff"));

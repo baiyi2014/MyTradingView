@@ -22,6 +22,7 @@
 
 #include "core/SampleSeries.h"
 #include "data/MarketDataHub.h"
+#include "ChartLink.h"
 
 namespace {
 
@@ -170,6 +171,9 @@ void ChartItem::setSymbol(const QString &symbol)
     m_persistedDrawings.clear();
     m_drawings.clear();
     m_selectedDrawing = -1;
+    if (auto *chartLink = qobject_cast<ChartLink *>(m_link)) {
+        chartLink->resetViewport();
+    }
     emit symbolChanged();
     resubscribe();
 }
@@ -180,6 +184,9 @@ void ChartItem::setInterval(const QString &interval)
         return;
     }
     m_interval = interval;
+    if (auto *chartLink = qobject_cast<ChartLink *>(m_link)) {
+        chartLink->resetViewport();
+    }
     emit intervalChanged();
     resubscribe();
 }
@@ -272,6 +279,8 @@ void ChartItem::applySeriesReset(const QVector<Candle> &candles)
     clampEndIndex();
 
     syncDrawingsWithData();
+
+    applyLinkViewport();
 
     m_lastBarInfo = candleMap(m_candles.constLast(), m_candles.constLast().close);
 
@@ -629,6 +638,7 @@ void ChartItem::mouseMoveEvent(QMouseEvent *event)
         }
         updateTicks();
         emit viewportChanged();
+        publishViewport();
         update();
     } else {
         updateCrosshair(event->position());
@@ -688,6 +698,7 @@ void ChartItem::wheelEvent(QWheelEvent *event)
     }
     updateTicks();
     emit viewportChanged();
+    publishViewport();
     update();
     event->accept();
 }
@@ -796,6 +807,7 @@ void ChartItem::updateCrosshair(const QPointF &pos)
     const double price = priceAtY(pos.y());
     m_crosshairX = xForIndex(index);
     m_crosshairY = pos.y();
+    m_crosshairPrice = price;
     m_crosshairPriceLabel = formatPrice(price);
     m_hoverIndex = index;
     m_hoverInfo = candleMap(m_candles.at(index), price);
@@ -804,6 +816,7 @@ void ChartItem::updateCrosshair(const QPointF &pos)
     updateOverlayLegend();
     emit crosshairChanged();
     emit hoverInfoChanged();
+    publishCrosshair();
     update();
 }
 
@@ -818,6 +831,7 @@ void ChartItem::clearCrosshair()
     updateOverlayLegend();
     emit crosshairChanged();
     emit hoverInfoChanged();
+    publishCrosshair();
     update();
 }
 
@@ -830,6 +844,7 @@ void ChartItem::resetView()
         updateCrosshair(m_lastHoverPos);
     }
     notifyViewChanged();
+    publishViewport();
 }
 
 void ChartItem::clampEndIndex()
@@ -1199,4 +1214,124 @@ void ChartItem::remapDrawings()
         m_drawings.append(drawing);
     }
     update();
+}
+
+void ChartItem::setLink(QObject *link)
+{
+    if (link == m_link) {
+        return;
+    }
+    if (m_link) {
+        disconnect(m_link, nullptr, this, nullptr);
+    }
+    m_link = link;
+
+    if (auto *chartLink = qobject_cast<ChartLink *>(m_link)) {
+        connect(chartLink, &ChartLink::viewportChanged, this, &ChartItem::applyLinkViewport);
+        connect(chartLink, &ChartLink::crosshairChanged, this, &ChartItem::applyLinkCrosshair);
+    }
+
+    emit linkChanged();
+
+    applyLinkViewport();
+    applyLinkCrosshair();
+}
+
+void ChartItem::setChartId(const QString &chartId)
+{
+    if (chartId == m_chartId) {
+        return;
+    }
+    m_chartId = chartId;
+    emit chartIdChanged();
+}
+
+void ChartItem::publishViewport()
+{
+    auto *chartLink = qobject_cast<ChartLink *>(m_link);
+    if (!chartLink || m_candles.isEmpty()) {
+        return;
+    }
+    chartLink->publishViewport(m_barSpacing, m_endIndex, m_chartId);
+}
+
+void ChartItem::publishCrosshair()
+{
+    auto *chartLink = qobject_cast<ChartLink *>(m_link);
+    if (!chartLink) {
+        return;
+    }
+    const bool visible = m_crosshairVisible && m_hoverIndex >= 0
+        && m_hoverIndex < int(m_candles.size());
+    chartLink->publishCrosshair(visible,
+                                visible ? m_candles.at(m_hoverIndex).openTime : 0,
+                                m_crosshairPrice, m_chartId);
+}
+
+void ChartItem::applyLinkViewport()
+{
+    auto *chartLink = qobject_cast<ChartLink *>(m_link);
+    if (!chartLink || !chartLink->syncEnabled() || !chartLink->hasViewport()) {
+        return;
+    }
+    if (qFuzzyCompare(chartLink->barSpacing(), m_barSpacing)
+        && qFuzzyCompare(chartLink->endIndex() + 1.0, m_endIndex + 1.0)) {
+        return;
+    }
+
+    m_barSpacing = chartLink->barSpacing();
+    m_endIndex = chartLink->endIndex();
+    clampEndIndex();
+
+    if (m_hovering) {
+        updateCrosshair(m_lastHoverPos);
+    }
+    updateTicks();
+    emit viewportChanged();
+    update();
+}
+
+void ChartItem::applyLinkCrosshair()
+{
+    auto *chartLink = qobject_cast<ChartLink *>(m_link);
+    bool show = chartLink && chartLink->syncEnabled() && chartLink->crosshairVisible()
+        && chartLink->crosshairSource() != m_chartId && !m_candles.isEmpty();
+
+    double index = 0.0;
+    qreal x = 0.0;
+    if (show) {
+        index = indexForTime(chartLink->crosshairTime());
+        x = xForIndex(index);
+        // 联动时间不在当前可见区间时不绘制。
+        show = x >= 0.0 && x <= plotWidth();
+    }
+
+    if (!show) {
+        if (!m_linkedCrosshairVisible) {
+            return;
+        }
+        m_linkedCrosshairVisible = false;
+        if (!m_crosshairVisible) {
+            m_hoverInfo.clear();
+            emit hoverInfoChanged();
+        }
+        emit crosshairChanged();
+        update();
+        return;
+    }
+
+    const bool moved = !m_linkedCrosshairVisible
+        || !qFuzzyCompare(x + 1.0, m_linkedCrosshairX + 1.0);
+
+    m_linkedCrosshairX = x;
+    m_linkedCrosshairVisible = true;
+
+    const int candleIndex = qBound(0, int(std::llround(index)), int(m_candles.size()) - 1);
+    m_hoverInfo = candleMap(m_candles.at(candleIndex), m_candles.at(candleIndex).close);
+    emit hoverInfoChanged();
+
+    if (moved) {
+        emit crosshairChanged();
+        update();
+    }
 }

@@ -7,13 +7,15 @@ Rectangle {
 
     property string symbol: "BTCUSDT"
     property string interval: "1h"
+    property string chartId: ""
     readonly property int priceAxisWidth: 58
     readonly property int timeAxisHeight: 22
     readonly property int subPaneHeight: 150
     readonly property bool hasSub: ChartSettings.subIndicator !== ""
     readonly property int mainHeight: hasSub ? Math.max(120, height - subPaneHeight) : height
 
-    readonly property var activeInfo: chart.crosshairVisible ? chart.hoverInfo : chart.lastBarInfo
+    readonly property var activeInfo: (chart.crosshairVisible || chart.linkedCrosshairVisible)
+                                      ? chart.hoverInfo : chart.lastBarInfo
     readonly property bool infoUp: {
         const info = activeInfo
         return !info || info.close === undefined ? true : info.close >= info.open
@@ -70,6 +72,8 @@ Rectangle {
             overlays: ChartSettings.overlays
             activeTool: ChartSettings.drawingTool
             drawingColor: Theme.accent
+            link: ChartLink
+            chartId: pane.chartId
             onToolFinished: ChartSettings.drawingTool = ""
         }
 
@@ -149,8 +153,8 @@ Rectangle {
         }
 
         Rectangle {
-            visible: chart.crosshairVisible
-            x: Math.round(chart.crosshairX)
+            visible: chart.crosshairVisible || chart.linkedCrosshairVisible
+            x: Math.round(chart.crosshairVisible ? chart.crosshairX : chart.linkedCrosshairX)
             y: 0
             width: 1
             height: chart.plotHeight

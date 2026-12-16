@@ -5,6 +5,7 @@
 #include <QQuickStyle>
 #include <QScreen>
 
+#include "chart/ChartLink.h"
 #include "data/MarketDataHub.h"
 #include "services/LanguageManager.h"
 
@@ -28,6 +29,9 @@ int main(int argc, char *argv[])
 
     auto *marketDataHub = new MarketDataHub(&engine);
     engine.rootContext()->setContextProperty(QStringLiteral("MarketDataHub"), marketDataHub);
+
+    auto *chartLink = new ChartLink(&engine);
+    engine.rootContext()->setContextProperty(QStringLiteral("ChartLink"), chartLink);
 
     const QRect available = QGuiApplication::primaryScreen()->availableGeometry();
     engine.rootContext()->setContextProperty(QStringLiteral("initialWindowWidth"),

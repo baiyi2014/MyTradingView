@@ -114,6 +114,10 @@
         <source>简体中文</source>
         <translation>简体中文</translation>
     </message>
+    <message>
+        <source>图表联动</source>
+        <translation>Chart link</translation>
+    </message>
 </context>
 <context>
     <name>SidePanel</name>

@@ -78,6 +78,46 @@ Popup {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+
+            Text {
+                text: qsTr("图表联动")
+                color: Theme.textSecondary
+                font.pixelSize: 12
+                font.family: Theme.fontFamily
+                Layout.fillWidth: true
+            }
+
+            Switch {
+                id: linkSwitch
+                checked: ChartLink.syncEnabled
+                onToggled: ChartLink.syncEnabled = checked
+
+                indicator: Rectangle {
+                    implicitWidth: 40
+                    implicitHeight: 20
+                    radius: 10
+                    x: linkSwitch.leftPadding
+                    y: parent.height / 2 - height / 2
+                    color: linkSwitch.checked ? Theme.accent : Theme.border
+
+                    Rectangle {
+                        x: linkSwitch.checked ? parent.width - width - 2 : 2
+                        y: 2
+                        width: 16
+                        height: 16
+                        radius: 8
+                        color: "#ffffff"
+
+                        Behavior on x {
+                            NumberAnimation { duration: 120 }
+                        }
+                    }
+                }
+            }
+        }
+
         Text {
             text: qsTr("语言 / Language")
             color: Theme.textSecondary

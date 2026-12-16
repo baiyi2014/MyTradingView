@@ -69,6 +69,7 @@ ApplicationWindow {
                         Layout.fillHeight: true
                         symbol: window.currentSymbol
                         interval: window.currentInterval
+                        chartId: "chart" + index
                     }
                 }
             }

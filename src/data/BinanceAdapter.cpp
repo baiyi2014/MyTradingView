@@ -1,5 +1,6 @@
 #include "BinanceAdapter.h"
 
+#include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -16,6 +17,44 @@ const QString kWsBase = QStringLiteral("wss://data-stream.binance.vision/stream?
 double jsonNumber(const QJsonValue &value)
 {
     return value.isString() ? value.toString().toDouble() : value.toDouble();
+}
+
+QVector<Candle> parseKlines(const QByteArray &payload)
+{
+    const QJsonDocument document = QJsonDocument::fromJson(payload);
+    if (!document.isArray()) {
+        return {};
+    }
+
+    const QJsonArray rows = document.array();
+    QVector<Candle> candles;
+    candles.reserve(rows.size());
+    for (const QJsonValue &rowValue : rows) {
+        const QJsonArray row = rowValue.toArray();
+        if (row.size() < 6) {
+            continue;
+        }
+        Candle candle;
+        candle.openTime = qint64(row.at(0).toDouble());
+        candle.open = jsonNumber(row.at(1));
+        candle.high = jsonNumber(row.at(2));
+        candle.low = jsonNumber(row.at(3));
+        candle.close = jsonNumber(row.at(4));
+        candle.volume = jsonNumber(row.at(5));
+        candles.append(candle);
+    }
+    return candles;
+}
+
+QUrl klinesUrl(const SeriesKey &key, int limit)
+{
+    QUrl url(kRestBase + QStringLiteral("/api/v3/klines"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("symbol"), key.symbol.toUpper());
+    query.addQueryItem(QStringLiteral("interval"), key.interval.trimmed().toLower());
+    query.addQueryItem(QStringLiteral("limit"), QString::number(limit));
+    url.setQuery(query);
+    return url;
 }
 
 } // namespace
@@ -55,14 +94,7 @@ QString BinanceAdapter::streamName(const SeriesKey &key)
 
 void BinanceAdapter::fetchHistory(const SeriesKey &key, int limit)
 {
-    QUrl url(kRestBase + QStringLiteral("/api/v3/klines"));
-    QUrlQuery query;
-    query.addQueryItem(QStringLiteral("symbol"), key.symbol.toUpper());
-    query.addQueryItem(QStringLiteral("interval"), toBinanceInterval(key.interval));
-    query.addQueryItem(QStringLiteral("limit"), QString::number(limit));
-    url.setQuery(query);
-
-    QNetworkReply *reply = m_network.get(QNetworkRequest(url));
+    QNetworkReply *reply = m_network.get(QNetworkRequest(klinesUrl(key, limit)));
     connect(reply, &QNetworkReply::finished, this, [this, reply, key]() {
         reply->deleteLater();
 
@@ -71,36 +103,41 @@ void BinanceAdapter::fetchHistory(const SeriesKey &key, int limit)
             return;
         }
 
-        const QJsonDocument document = QJsonDocument::fromJson(reply->readAll());
-        if (!document.isArray()) {
-            emit historyFailed(key, QStringLiteral("invalid response"));
-            return;
-        }
-
-        const QJsonArray rows = document.array();
-        QVector<Candle> candles;
-        candles.reserve(rows.size());
-        for (const QJsonValue &rowValue : rows) {
-            const QJsonArray row = rowValue.toArray();
-            if (row.size() < 6) {
-                continue;
-            }
-            Candle candle;
-            candle.openTime = qint64(row.at(0).toDouble());
-            candle.open = jsonNumber(row.at(1));
-            candle.high = jsonNumber(row.at(2));
-            candle.low = jsonNumber(row.at(3));
-            candle.close = jsonNumber(row.at(4));
-            candle.volume = jsonNumber(row.at(5));
-            candles.append(candle);
-        }
-
+        const QVector<Candle> candles = parseKlines(reply->readAll());
         if (candles.isEmpty()) {
             emit historyFailed(key, QStringLiteral("empty klines"));
             return;
         }
         setOnline(true);
         emit historyReady(key, candles);
+    });
+}
+
+void BinanceAdapter::fetchGap(const SeriesKey &key, qint64 fromOpenTime, int limit)
+{
+    QUrl url = klinesUrl(key, limit);
+    QUrlQuery query(url);
+    query.addQueryItem(QStringLiteral("startTime"), QString::number(fromOpenTime));
+    url.setQuery(query);
+
+    QNetworkReply *reply = m_network.get(QNetworkRequest(url));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, key]() {
+        reply->deleteLater();
+
+        if (reply->error() != QNetworkReply::NoError) {
+            qWarning() << "BinanceAdapter: 缺口补拉失败" << key.symbol << key.interval
+                       << reply->errorString();
+            emit gapFailed(key);
+            return;
+        }
+
+        const QVector<Candle> candles = parseKlines(reply->readAll());
+        if (candles.isEmpty()) {
+            emit gapFailed(key);
+            return;
+        }
+        setOnline(true);
+        emit gapReady(key, candles);
     });
 }
 

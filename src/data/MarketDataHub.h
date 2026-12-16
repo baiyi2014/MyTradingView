@@ -41,9 +41,11 @@ signals:
 private:
     struct SeriesState
     {
+        SeriesKey key;
         QVector<Candle> candles;
         int refCount = 0;
         bool loading = false;
+        bool gapLoading = false;
     };
 
     static QString cacheKey(const SeriesKey &key);
@@ -53,10 +55,16 @@ private:
     void handleCandle(const SeriesKey &key, const Candle &candle);
     void updateTickerSymbols();
 
+    void refillGaps();
+    void requestGap(const QString &cache);
+    void handleGap(const SeriesKey &key, const QVector<Candle> &candles);
+    void handleGapFailed(const SeriesKey &key);
+
     BinanceAdapter *m_binance = nullptr;
     QHash<QString, SeriesState> m_series;
     QStringList m_watchSymbols;
     QStringList m_alertSymbols;
     int m_barCount = 0;
     bool m_online = false;
+    bool m_resyncNeeded = false;
 };

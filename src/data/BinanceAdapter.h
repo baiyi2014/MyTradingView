@@ -25,8 +25,13 @@ public:
     void unsubscribe(const SeriesKey &key) override;
     void setTickerSymbols(const QStringList &symbols);
 
+    // 从指定开盘时间起补拉 K 线，用于重连后回补 WebSocket 断开期间的缺口。
+    void fetchGap(const SeriesKey &key, qint64 fromOpenTime, int limit);
+
 signals:
     void tickerUpdated(const QString &symbol, const QVariantMap &quote);
+    void gapReady(const SeriesKey &key, const QVector<Candle> &candles);
+    void gapFailed(const SeriesKey &key);
 
 private:
     static QString toBinanceInterval(const QString &interval);

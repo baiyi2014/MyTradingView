@@ -1,19 +1,67 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="en_US">
 <context>
     <name>AlertPanel</name>
     <message>
         <source>暂无提醒</source>
-        <translation>No alerts yet</translation>
+        <translation type="vanished">No alerts yet</translation>
     </message>
     <message>
         <source>价格与条件提醒将在 M6 阶段接入</source>
-        <translation>Price and condition alerts arrive in M6</translation>
+        <translation type="vanished">Price and condition alerts arrive in M6</translation>
     </message>
     <message>
         <source>新建提醒</source>
-        <translation>New alert</translation>
+        <translation type="vanished">New alert</translation>
+    </message>
+    <message>
+        <source>品种，如 BTCUSDT</source>
+        <translation>Symbol, e.g. BTCUSDT</translation>
+    </message>
+    <message>
+        <source>上穿</source>
+        <translation>Crosses above</translation>
+    </message>
+    <message>
+        <source>下穿</source>
+        <translation>Crosses below</translation>
+    </message>
+    <message>
+        <source>价格</source>
+        <translation>Price</translation>
+    </message>
+    <message>
+        <source>添加</source>
+        <translation>Add</translation>
+    </message>
+    <message>
+        <source>请输入有效的品种与价格，重复提醒不会添加</source>
+        <translation>Enter a valid symbol and price; duplicates are ignored</translation>
+    </message>
+    <message>
+        <source>监控中</source>
+        <translation>Active</translation>
+    </message>
+    <message>
+        <source>已触发</source>
+        <translation>Triggered</translation>
+    </message>
+    <message>
+        <source>已停用</source>
+        <translation>Disabled</translation>
+    </message>
+    <message>
+        <source>停用</source>
+        <translation>Pause</translation>
+    </message>
+    <message>
+        <source>启用</source>
+        <translation>Enable</translation>
+    </message>
+    <message>
+        <source>暂无提醒，使用上方表单新建</source>
+        <translation>No alerts yet. Create one above.</translation>
     </message>
 </context>
 <context>
@@ -90,6 +138,18 @@
     <message>
         <source>MyTradingView · 个人行情工作区</source>
         <translation>MyTradingView · Personal Market Workspace</translation>
+    </message>
+    <message>
+        <source>上穿</source>
+        <translation>Crosses above</translation>
+    </message>
+    <message>
+        <source>下穿</source>
+        <translation>Crosses below</translation>
+    </message>
+    <message>
+        <source>，现价 </source>
+        <translation>, last </translation>
     </message>
 </context>
 <context>

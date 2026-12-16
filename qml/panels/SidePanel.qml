@@ -69,6 +69,7 @@ Rectangle {
             width: parent.width
             height: parent.height - 41
             visible: side.activeTab === 1
+            currentSymbol: side.selectedSymbol
         }
     }
 

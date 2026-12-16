@@ -70,6 +70,28 @@ QVector<Candle> MarketDataHub::candles(const SeriesKey &key) const
 
 void MarketDataHub::setWatchSymbols(const QStringList &symbols)
 {
+    m_watchSymbols = symbols;
+    updateTickerSymbols();
+}
+
+void MarketDataHub::setAlertSymbols(const QStringList &symbols)
+{
+    m_alertSymbols = symbols;
+    updateTickerSymbols();
+}
+
+void MarketDataHub::updateTickerSymbols()
+{
+    QStringList symbols;
+    const auto append = [&symbols](const QStringList &list) {
+        for (const QString &symbol : list) {
+            if (!symbols.contains(symbol, Qt::CaseInsensitive)) {
+                symbols.append(symbol);
+            }
+        }
+    };
+    append(m_watchSymbols);
+    append(m_alertSymbols);
     m_binance->setTickerSymbols(symbols);
 }
 

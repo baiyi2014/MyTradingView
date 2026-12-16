@@ -16,6 +16,8 @@ qt_add_executable(MyTradingView
     src/services/LanguageManager.cpp
     src/services/WatchlistModel.h
     src/services/WatchlistModel.cpp
+    src/services/AlertManager.h
+    src/services/AlertManager.cpp
     src/core/Candle.h
     src/core/SeriesKey.h
     src/core/SampleSeries.h

@@ -2,6 +2,7 @@
 
 #include <QHash>
 #include <QObject>
+#include <QStringList>
 #include <QVariantMap>
 #include <QVector>
 
@@ -28,6 +29,7 @@ public:
     QVector<Candle> candles(const SeriesKey &key) const;
 
     Q_INVOKABLE void setWatchSymbols(const QStringList &symbols);
+    Q_INVOKABLE void setAlertSymbols(const QStringList &symbols);
 
 signals:
     void seriesChanged(const SeriesKey &key, bool reset);
@@ -49,9 +51,12 @@ private:
     void handleHistory(const SeriesKey &key, const QVector<Candle> &candles);
     void handleHistoryFailed(const SeriesKey &key);
     void handleCandle(const SeriesKey &key, const Candle &candle);
+    void updateTickerSymbols();
 
     BinanceAdapter *m_binance = nullptr;
     QHash<QString, SeriesState> m_series;
+    QStringList m_watchSymbols;
+    QStringList m_alertSymbols;
     int m_barCount = 0;
     bool m_online = false;
 };

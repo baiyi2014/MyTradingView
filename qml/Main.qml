@@ -92,4 +92,50 @@ ApplicationWindow {
             Layout.fillWidth: true
         }
     }
+
+    Rectangle {
+        id: alertToast
+
+        property string message: ""
+
+        visible: false
+        z: 100
+        anchors.top: parent.top
+        anchors.topMargin: 60
+        anchors.right: parent.right
+        anchors.rightMargin: 300
+        width: toastText.implicitWidth + 28
+        height: 36
+        radius: Theme.radius
+        color: Theme.panelAltBg
+        border.color: Theme.accent
+        border.width: 1
+
+        Text {
+            id: toastText
+            anchors.centerIn: parent
+            text: alertToast.message
+            color: Theme.textPrimary
+            font.pixelSize: 12
+            font.family: Theme.fontFamily
+        }
+
+        Timer {
+            id: toastTimer
+            interval: 6000
+            onTriggered: alertToast.visible = false
+        }
+    }
+
+    Connections {
+        target: Alerts
+
+        function onAlertTriggered(symbol, condition, price, lastPrice) {
+            const direction = condition === "above" ? qsTr("上穿") : qsTr("下穿")
+            alertToast.message = symbol + " " + direction + " " + Number(price).toFixed(2)
+                                + qsTr("，现价 ") + Number(lastPrice).toFixed(2)
+            alertToast.visible = true
+            toastTimer.restart()
+        }
+    }
 }

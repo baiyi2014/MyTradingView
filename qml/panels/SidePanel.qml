@@ -9,6 +9,7 @@ Rectangle {
     color: Theme.panelBg
 
     property int activeTab: 0
+    property string selectedSymbol: ""
 
     Column {
         anchors.fill: parent
@@ -60,6 +61,7 @@ Rectangle {
             width: parent.width
             height: parent.height - 41
             visible: side.activeTab === 0
+            selectedSymbol: side.selectedSymbol
             onSymbolActivated: (symbol) => side.symbolActivated(symbol)
         }
 

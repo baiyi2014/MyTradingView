@@ -10,6 +10,7 @@ MarketDataHub::MarketDataHub(QObject *parent)
     connect(m_binance, &IDataSource::historyFailed, this,
             [this](const SeriesKey &key, const QString &) { handleHistoryFailed(key); });
     connect(m_binance, &IDataSource::candleUpdated, this, &MarketDataHub::handleCandle);
+    connect(m_binance, &BinanceAdapter::tickerUpdated, this, &MarketDataHub::tickerUpdated);
     connect(m_binance, &IDataSource::onlineChanged, this, [this](bool online) {
         if (m_online == online) {
             return;
@@ -65,6 +66,11 @@ QVector<Candle> MarketDataHub::candles(const SeriesKey &key) const
 {
     const auto it = m_series.constFind(cacheKey(key));
     return it == m_series.constEnd() ? QVector<Candle>() : it->candles;
+}
+
+void MarketDataHub::setWatchSymbols(const QStringList &symbols)
+{
+    m_binance->setTickerSymbols(symbols);
 }
 
 void MarketDataHub::handleHistory(const SeriesKey &key, const QVector<Candle> &candles)

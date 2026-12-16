@@ -8,6 +8,7 @@
 #include "chart/ChartLink.h"
 #include "data/MarketDataHub.h"
 #include "services/LanguageManager.h"
+#include "services/WatchlistModel.h"
 
 int main(int argc, char *argv[])
 {
@@ -32,6 +33,9 @@ int main(int argc, char *argv[])
 
     auto *chartLink = new ChartLink(&engine);
     engine.rootContext()->setContextProperty(QStringLiteral("ChartLink"), chartLink);
+
+    auto *watchlist = new WatchlistModel(marketDataHub, &engine);
+    engine.rootContext()->setContextProperty(QStringLiteral("Watchlist"), watchlist);
 
     const QRect available = QGuiApplication::primaryScreen()->availableGeometry();
     engine.rootContext()->setContextProperty(QStringLiteral("initialWindowWidth"),

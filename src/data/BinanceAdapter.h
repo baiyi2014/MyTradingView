@@ -2,12 +2,14 @@
 
 #include <QHash>
 #include <QNetworkAccessManager>
+#include <QSet>
 #include <QTimer>
+#include <QVariantMap>
 #include <QWebSocket>
 
 #include "IDataSource.h"
 
-// Binance 公开行情：REST 拉取历史 K 线，WebSocket 订阅实时 K 线。
+// Binance 公开行情：REST 拉取历史 K 线，WebSocket 订阅实时 K 线与自选报价。
 // 使用 data-api / data-stream 的公开行情域名，无需 API Key。
 class BinanceAdapter : public IDataSource
 {
@@ -15,11 +17,16 @@ class BinanceAdapter : public IDataSource
 
 public:
     explicit BinanceAdapter(QObject *parent = nullptr);
+    ~BinanceAdapter() override;
 
     QString id() const override { return QStringLiteral("binance"); }
     void fetchHistory(const SeriesKey &key, int limit) override;
     void subscribe(const SeriesKey &key) override;
     void unsubscribe(const SeriesKey &key) override;
+    void setTickerSymbols(const QStringList &symbols);
+
+signals:
+    void tickerUpdated(const QString &symbol, const QVariantMap &quote);
 
 private:
     static QString toBinanceInterval(const QString &interval);
@@ -37,6 +44,7 @@ private:
     QNetworkAccessManager m_network;
     QWebSocket m_socket;
     QHash<QString, SeriesKey> m_streams; // stream 名称 -> 序列标识
+    QSet<QString> m_tickerSymbols;       // 自选报价订阅（大写品种）
     QTimer m_reconnectTimer;
     int m_reconnectDelay = 3000;
     bool m_online = false;

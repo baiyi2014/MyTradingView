@@ -2,6 +2,7 @@
 
 #include <QHash>
 #include <QObject>
+#include <QVariantMap>
 #include <QVector>
 
 #include "core/Candle.h"
@@ -26,9 +27,12 @@ public:
     void unsubscribe(const SeriesKey &key);
     QVector<Candle> candles(const SeriesKey &key) const;
 
+    Q_INVOKABLE void setWatchSymbols(const QStringList &symbols);
+
 signals:
     void seriesChanged(const SeriesKey &key, bool reset);
     void seriesLoadFailed(const SeriesKey &key);
+    void tickerUpdated(const QString &symbol, const QVariantMap &quote);
     void onlineChanged();
     void barCountChanged();
 

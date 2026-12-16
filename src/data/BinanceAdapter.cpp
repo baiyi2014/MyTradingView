@@ -35,6 +35,14 @@ BinanceAdapter::BinanceAdapter(QObject *parent)
     connect(&m_socket, &QWebSocket::errorOccurred, this, &BinanceAdapter::onSocketError);
 }
 
+BinanceAdapter::~BinanceAdapter()
+{
+    m_manualClose = true;
+    m_reconnectTimer.stop();
+    disconnect(&m_socket, nullptr, this, nullptr);
+    m_socket.abort();
+}
+
 QString BinanceAdapter::toBinanceInterval(const QString &interval)
 {
     return interval.trimmed().toLower();
@@ -122,17 +130,37 @@ void BinanceAdapter::unsubscribe(const SeriesKey &key)
     }
 }
 
+void BinanceAdapter::setTickerSymbols(const QStringList &symbols)
+{
+    QSet<QString> normalized;
+    for (const QString &symbol : symbols) {
+        const QString trimmed = symbol.trimmed().toUpper();
+        if (!trimmed.isEmpty()) {
+            normalized.insert(trimmed);
+        }
+    }
+    if (normalized == m_tickerSymbols) {
+        return;
+    }
+    m_tickerSymbols = normalized;
+    rebuildSocket();
+}
+
 void BinanceAdapter::rebuildSocket()
 {
     m_manualClose = true;
     m_socket.abort();
 
-    if (m_streams.isEmpty()) {
+    QStringList names = m_streams.keys();
+    for (const QString &symbol : m_tickerSymbols) {
+        names.append(symbol.toLower() + QStringLiteral("@miniTicker"));
+    }
+
+    if (names.isEmpty()) {
         setOnline(false);
         return;
     }
 
-    QStringList names = m_streams.keys();
     names.sort();
     const QUrl url(kWsBase + names.join(QLatin1Char('/')));
     m_socket.open(url);
@@ -140,7 +168,10 @@ void BinanceAdapter::rebuildSocket()
 
 void BinanceAdapter::scheduleReconnect()
 {
-    if (m_streams.isEmpty() || m_reconnectTimer.isActive()) {
+    if (m_streams.isEmpty() && m_tickerSymbols.isEmpty()) {
+        return;
+    }
+    if (m_reconnectTimer.isActive()) {
         return;
     }
     m_reconnectTimer.start(m_reconnectDelay);
@@ -193,6 +224,31 @@ void BinanceAdapter::onTextMessage(const QString &message)
     }
 
     const auto streamIt = m_streams.constFind(stream);
+    if (stream.endsWith(QStringLiteral("@miniTicker"), Qt::CaseInsensitive)) {
+        if (data.value(QStringLiteral("e")).toString() != QStringLiteral("24hrMiniTicker")) {
+            return;
+        }
+        const QString symbol = data.value(QStringLiteral("s")).toString().toUpper();
+        if (!m_tickerSymbols.contains(symbol)) {
+            return;
+        }
+
+        const double last = jsonNumber(data.value(QStringLiteral("c")));
+        const double open = jsonNumber(data.value(QStringLiteral("o")));
+
+        QVariantMap quote;
+        quote.insert(QStringLiteral("symbol"), symbol);
+        quote.insert(QStringLiteral("last"), last);
+        quote.insert(QStringLiteral("changePercent"),
+                     open > 0.0 ? (last - open) / open * 100.0 : 0.0);
+        quote.insert(QStringLiteral("high"), jsonNumber(data.value(QStringLiteral("h"))));
+        quote.insert(QStringLiteral("low"), jsonNumber(data.value(QStringLiteral("l"))));
+        quote.insert(QStringLiteral("volume"), jsonNumber(data.value(QStringLiteral("v"))));
+        quote.insert(QStringLiteral("quoteVolume"), jsonNumber(data.value(QStringLiteral("q"))));
+        emit tickerUpdated(symbol, quote);
+        return;
+    }
+
     if (streamIt == m_streams.constEnd()) {
         return;
     }

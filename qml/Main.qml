@@ -83,6 +83,7 @@ ApplicationWindow {
             SidePanel {
                 Layout.fillHeight: true
                 Layout.preferredWidth: 280
+                selectedSymbol: window.currentSymbol
                 onSymbolActivated: (symbol) => window.currentSymbol = symbol
             }
         }

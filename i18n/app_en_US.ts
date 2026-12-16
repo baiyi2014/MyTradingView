@@ -204,7 +204,23 @@
     </message>
     <message>
         <source>行情接入将在 M5 阶段完成</source>
-        <translation>Live quotes arrive in M5</translation>
+        <translation type="vanished">Live quotes arrive in M5</translation>
+    </message>
+    <message>
+        <source>输入品种代码，如 ETHUSDT</source>
+        <translation>Enter a symbol, e.g. ETHUSDT</translation>
+    </message>
+    <message>
+        <source>上移</source>
+        <translation>Move up</translation>
+    </message>
+    <message>
+        <source>下移</source>
+        <translation>Move down</translation>
+    </message>
+    <message>
+        <source>删除</source>
+        <translation>Remove</translation>
     </message>
 </context>
 </TS>

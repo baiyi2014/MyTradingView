@@ -55,6 +55,9 @@ qt_add_qml_module(MyTradingView
         qml/ChartSettings.qml
         qml/theme/Theme.qml
         qml/components/TvButton.qml
+        qml/components/TitleBar.qml
+        qml/components/WindowButton.qml
+        qml/components/WindowResizeArea.qml
         qml/components/TopToolbar.qml
         qml/components/DrawingToolbar.qml
         qml/components/StatusBar.qml

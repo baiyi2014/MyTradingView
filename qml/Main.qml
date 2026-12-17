@@ -14,6 +14,7 @@ ApplicationWindow {
     visible: true
     title: qsTr("MyTradingView · 个人行情工作区")
     color: Theme.windowBg
+    flags: Qt.Window | Qt.FramelessWindowHint
 
     property string currentSymbol: uiSettings.lastSymbol
     property string currentInterval: uiSettings.lastInterval
@@ -34,6 +35,17 @@ ApplicationWindow {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
+
+        TitleBar {
+            Layout.fillWidth: true
+            title: window.title
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            height: 1
+            color: Theme.border
+        }
 
         TopToolbar {
             Layout.fillWidth: true
@@ -114,7 +126,7 @@ ApplicationWindow {
         visible: false
         z: 100
         anchors.top: parent.top
-        anchors.topMargin: 60
+        anchors.topMargin: 90
         anchors.right: parent.right
         anchors.rightMargin: 300
         width: toastText.implicitWidth + 28
@@ -151,4 +163,15 @@ ApplicationWindow {
             toastTimer.restart()
         }
     }
+
+    // 无边框窗口的外描边，避免与桌面背景混在一起。
+    Rectangle {
+        anchors.fill: parent
+        z: 999
+        color: "transparent"
+        border.width: 1
+        border.color: Theme.border
+    }
+
+    WindowResizeArea {}
 }

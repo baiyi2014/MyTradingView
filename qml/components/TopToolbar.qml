@@ -24,14 +24,6 @@ Rectangle {
         anchors.rightMargin: 12
         spacing: 8
 
-        Text {
-            text: "MyTradingView"
-            color: Theme.accent
-            font.pixelSize: 15
-            font.bold: true
-            font.family: Theme.fontFamily
-        }
-
         Rectangle {
             Layout.preferredWidth: 200
             Layout.preferredHeight: 30

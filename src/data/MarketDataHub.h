@@ -31,10 +31,14 @@ public:
     Q_INVOKABLE void setWatchSymbols(const QStringList &symbols);
     Q_INVOKABLE void setAlertSymbols(const QStringList &symbols);
 
+    // 校验交易对是否存在，结果通过 symbolChecked 返回。
+    Q_INVOKABLE void checkSymbol(const QString &symbol);
+
 signals:
     void seriesChanged(const SeriesKey &key, bool reset);
     void seriesLoadFailed(const SeriesKey &key);
     void tickerUpdated(const QString &symbol, const QVariantMap &quote);
+    void symbolChecked(const QString &symbol, bool valid);
     void onlineChanged();
     void barCountChanged();
 

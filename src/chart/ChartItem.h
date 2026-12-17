@@ -116,6 +116,8 @@ public:
     Q_INVOKABLE void loadDemoData(const QString &symbol, const QString &interval, int barCount = 600);
 
 signals:
+    // 用户在该图上按下鼠标/滚动，用于多图时标记当前激活图。
+    void paneActivated();
     void symbolChanged();
     void intervalChanged();
     void marketDataChanged();

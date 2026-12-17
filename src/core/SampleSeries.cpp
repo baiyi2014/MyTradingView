@@ -8,7 +8,12 @@ namespace {
 
 qint64 intervalToMs(const QString &interval)
 {
-    const QString value = interval.trimmed().toLower();
+    const QString raw = interval.trimmed();
+    // 月线为 30 天近似；大写 M 表示月，小写 m 表示分钟。
+    if (raw.endsWith(QLatin1Char('M'))) {
+        return qint64(30) * 24 * 60 * 60 * 1000;
+    }
+    const QString value = raw.toLower();
     if (value.endsWith(QLatin1Char('m'))) {
         return qint64(value.chopped(1).toInt()) * 60 * 1000;
     }

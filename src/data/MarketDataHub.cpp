@@ -18,6 +18,7 @@ MarketDataHub::MarketDataHub(QObject *parent)
     connect(m_binance, &IDataSource::candleUpdated, this, &MarketDataHub::handleCandle);
     connect(m_binance, &BinanceAdapter::gapReady, this, &MarketDataHub::handleGap);
     connect(m_binance, &BinanceAdapter::gapFailed, this, &MarketDataHub::handleGapFailed);
+    connect(m_binance, &BinanceAdapter::symbolChecked, this, &MarketDataHub::symbolChecked);
     connect(m_binance, &BinanceAdapter::tickerUpdated, this, &MarketDataHub::tickerUpdated);
     connect(m_binance, &IDataSource::onlineChanged, this, [this](bool online) {
         if (m_online == online) {
@@ -94,6 +95,11 @@ void MarketDataHub::setAlertSymbols(const QStringList &symbols)
 {
     m_alertSymbols = symbols;
     updateTickerSymbols();
+}
+
+void MarketDataHub::checkSymbol(const QString &symbol)
+{
+    m_binance->checkSymbol(symbol);
 }
 
 void MarketDataHub::updateTickerSymbols()

@@ -8,6 +8,7 @@ Item {
 
     property string selectedSymbol: ""
     property bool adding: false
+    property string hint: ""
 
     signal symbolActivated(string symbol)
 
@@ -123,10 +124,38 @@ Item {
             }
         }
 
+        Text {
+            id: hintText
+            visible: panel.hint !== ""
+            width: parent.width - 24
+            x: 12
+            height: visible ? 20 : 0
+            text: panel.hint
+            color: Theme.down
+            font.pixelSize: 11
+            font.family: Theme.fontFamily
+            elide: Text.ElideRight
+        }
+
+        Timer {
+            id: hintTimer
+            interval: 5000
+            onTriggered: panel.hint = ""
+        }
+
+        Connections {
+            target: Watchlist
+
+            function onAddRejected(symbol) {
+                panel.hint = symbol + qsTr(" 无行情，仅支持 Binance 现货交易对")
+                hintTimer.restart()
+            }
+        }
+
         ListView {
             id: listView
             width: parent.width
-            height: parent.height - 31 - (panel.adding ? 30 : 0)
+            height: parent.height - 31 - (panel.adding ? 30 : 0) - (hintText.visible ? 20 : 0)
             clip: true
             model: Watchlist
 
@@ -172,8 +201,8 @@ Item {
                     anchors.right: changeText.left
                     anchors.verticalCenter: parent.verticalCenter
                     horizontalAlignment: Text.AlignRight
-                    text: panel.fmtPrice(model.last)
-                    color: Theme.textPrimary
+                    text: model.invalid ? qsTr("无行情") : panel.fmtPrice(model.last)
+                    color: model.invalid ? Theme.textSecondary : Theme.textPrimary
                     font.pixelSize: 12
                     font.family: Theme.fontFamily
                 }

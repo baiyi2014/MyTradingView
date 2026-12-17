@@ -52,14 +52,25 @@ WatchlistModel::WatchlistModel(MarketDataHub *hub, QObject *parent)
                     item.high = quote.value(QStringLiteral("high")).toDouble();
                     item.low = quote.value(QStringLiteral("low")).toDouble();
                     item.volume = quote.value(QStringLiteral("volume")).toDouble();
+                    item.invalid = false;
 
                     const QModelIndex changed = index(row);
                     emit dataChanged(changed, changed,
-                                     { LastRole, ChangePercentRole, HighRole, LowRole, VolumeRole });
+                                     { LastRole, ChangePercentRole, HighRole, LowRole, VolumeRole,
+                                       InvalidRole });
                 });
+        connect(m_hub, &MarketDataHub::symbolChecked, this,
+                &WatchlistModel::handleSymbolChecked);
     }
 
     subscribeQuotes();
+
+    // 启动时校验历史自选，标出数据源不支持的品种。
+    if (m_hub) {
+        for (const Item &item : m_items) {
+            m_hub->checkSymbol(item.symbol);
+        }
+    }
 }
 
 int WatchlistModel::rowCount(const QModelIndex &parent) const
@@ -87,6 +98,8 @@ QVariant WatchlistModel::data(const QModelIndex &index, int role) const
         return item.low;
     case VolumeRole:
         return item.volume;
+    case InvalidRole:
+        return item.invalid;
     default:
         return {};
     }
@@ -101,25 +114,25 @@ QHash<int, QByteArray> WatchlistModel::roleNames() const
         { HighRole, "high" },
         { LowRole, "low" },
         { VolumeRole, "volume" },
+        { InvalidRole, "invalid" },
     };
 }
 
 bool WatchlistModel::addSymbol(const QString &symbol)
 {
     const QString normalized = normalize(symbol);
-    if (normalized.isEmpty() || indexOf(normalized) >= 0) {
+    if (normalized.isEmpty() || indexOf(normalized) >= 0 || m_pendingAdds.contains(normalized)) {
         return false;
     }
 
-    beginInsertRows(QModelIndex(), int(m_items.size()), int(m_items.size()));
-    Item item;
-    item.symbol = normalized;
-    m_items.append(item);
-    endInsertRows();
+    if (!m_hub) {
+        appendItem(normalized);
+        return true;
+    }
 
-    save();
-    subscribeQuotes();
-    emit countChanged();
+    // 先向数据源校验，确认存在后再加入列表。
+    m_pendingAdds.insert(normalized);
+    m_hub->checkSymbol(normalized);
     return true;
 }
 
@@ -208,4 +221,46 @@ void WatchlistModel::subscribeQuotes()
         symbols.append(item.symbol);
     }
     m_hub->setWatchSymbols(symbols);
+}
+
+void WatchlistModel::handleSymbolChecked(const QString &symbol, bool valid)
+{
+    const QString normalized = normalize(symbol);
+
+    if (m_pendingAdds.contains(normalized)) {
+        m_pendingAdds.remove(normalized);
+        if (valid) {
+            appendItem(normalized);
+        } else {
+            emit addRejected(normalized);
+        }
+        return;
+    }
+
+    markInvalid(normalized, !valid);
+}
+
+void WatchlistModel::appendItem(const QString &symbol)
+{
+    beginInsertRows(QModelIndex(), int(m_items.size()), int(m_items.size()));
+    Item item;
+    item.symbol = symbol;
+    m_items.append(item);
+    endInsertRows();
+
+    save();
+    subscribeQuotes();
+    emit countChanged();
+}
+
+void WatchlistModel::markInvalid(const QString &symbol, bool invalid)
+{
+    const int row = indexOf(symbol);
+    if (row < 0 || m_items.at(row).invalid == invalid) {
+        return;
+    }
+
+    m_items[row].invalid = invalid;
+    const QModelIndex changed = index(row);
+    emit dataChanged(changed, changed, { InvalidRole });
 }

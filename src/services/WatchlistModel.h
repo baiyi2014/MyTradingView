@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QHash>
+#include <QSet>
 #include <QVector>
 
 class MarketDataHub;
@@ -19,6 +21,7 @@ public:
         HighRole,
         LowRole,
         VolumeRole,
+        InvalidRole,
     };
 
     explicit WatchlistModel(MarketDataHub *hub, QObject *parent = nullptr);
@@ -34,6 +37,8 @@ public:
 
 signals:
     void countChanged();
+    // 添加的品种在数据源上不存在（如股票代码），已自动丢弃。
+    void addRejected(const QString &symbol);
 
 private:
     struct Item
@@ -44,13 +49,18 @@ private:
         double high = 0.0;
         double low = 0.0;
         double volume = 0.0;
+        bool invalid = false;
     };
 
     static QString normalize(const QString &symbol);
     int indexOf(const QString &symbol) const;
     void save();
     void subscribeQuotes();
+    void handleSymbolChecked(const QString &symbol, bool valid);
+    void appendItem(const QString &symbol);
+    void markInvalid(const QString &symbol, bool invalid);
 
     QVector<Item> m_items;
+    QSet<QString> m_pendingAdds;
     MarketDataHub *m_hub = nullptr;
 };

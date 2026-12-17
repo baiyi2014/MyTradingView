@@ -28,10 +28,14 @@ public:
     // 从指定开盘时间起补拉 K 线，用于重连后回补 WebSocket 断开期间的缺口。
     void fetchGap(const SeriesKey &key, qint64 fromOpenTime, int limit);
 
+    // REST 校验交易对是否存在（不存在时 Binance 返回 HTTP 400）。
+    void checkSymbol(const QString &symbol);
+
 signals:
     void tickerUpdated(const QString &symbol, const QVariantMap &quote);
     void gapReady(const SeriesKey &key, const QVector<Candle> &candles);
     void gapFailed(const SeriesKey &key);
+    void symbolChecked(const QString &symbol, bool valid);
 
 private:
     static QString toBinanceInterval(const QString &interval);
@@ -40,6 +44,7 @@ private:
     void rebuildSocket();
     void scheduleReconnect();
     void setOnline(bool online);
+    void sendStreamCommand(const QString &method, const QStringList &streams);
 
     void onConnected();
     void onDisconnected();
@@ -52,6 +57,8 @@ private:
     QSet<QString> m_tickerSymbols;       // 自选报价订阅（大写品种）
     QTimer m_reconnectTimer;
     int m_reconnectDelay = 3000;
+    int m_requestId = 0;
     bool m_online = false;
+    bool m_connected = false;
     bool m_manualClose = false;
 };

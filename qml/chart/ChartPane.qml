@@ -8,6 +8,7 @@ Rectangle {
     property string symbol: "BTCUSDT"
     property string interval: "1h"
     property string chartId: ""
+    property bool active: false
     readonly property int priceAxisWidth: 58
     readonly property int timeAxisHeight: 22
     readonly property int subPaneHeight: 150
@@ -21,11 +22,23 @@ Rectangle {
         return !info || info.close === undefined ? true : info.close >= info.open
     }
 
+    signal activated()
+
     function fmt(value) {
         if (value === undefined || value === null) return "—"
         if (value >= 1000) return value.toFixed(1)
         if (value >= 1) return value.toFixed(2)
         return value.toFixed(4)
+    }
+
+    function timeLabel(ms) {
+        if (ms === undefined || ms === null) return ""
+        const iv = pane.interval
+        if (iv.endsWith("M"))
+            return Qt.formatDateTime(new Date(ms), "yyyy-MM")
+        if (iv.endsWith("D") || iv.endsWith("W") || iv.endsWith("d") || iv.endsWith("w"))
+            return Qt.formatDateTime(new Date(ms), "yyyy-MM-dd")
+        return Qt.formatDateTime(new Date(ms), "MM-dd HH:mm")
     }
 
     color: Theme.panelBg
@@ -75,6 +88,7 @@ Rectangle {
             link: ChartLink
             chartId: pane.chartId
             onToolFinished: ChartSettings.drawingTool = ""
+            onPaneActivated: pane.activated()
         }
 
         Rectangle {
@@ -201,7 +215,7 @@ Rectangle {
                 text: {
                     const info = pane.activeInfo
                     if (!info || info.time === undefined) return ""
-                    return Qt.formatDateTime(new Date(info.time), "MM-dd HH:mm")
+                    return pane.timeLabel(info.time)
                 }
                 color: Theme.textSecondary
                 font.pixelSize: 11
@@ -244,7 +258,7 @@ Rectangle {
     Rectangle {
         anchors.fill: parent
         color: "transparent"
-        border.color: Theme.border
+        border.color: pane.active ? Theme.accent : Theme.border
         border.width: 1
         z: 10
         enabled: false

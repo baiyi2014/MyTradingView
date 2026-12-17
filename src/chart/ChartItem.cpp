@@ -582,6 +582,7 @@ void ChartItem::mousePressEvent(QMouseEvent *event)
     }
 
     forceActiveFocus();
+    emit paneActivated();
 
     if (!m_activeTool.isEmpty() && m_activeTool != QLatin1String("cursor")) {
         beginDrawAt(event->position());
@@ -692,6 +693,7 @@ void ChartItem::wheelEvent(QWheelEvent *event)
     m_barSpacing = qBound(2.0, m_barSpacing * factor, 80.0);
     m_endIndex = anchorIndex + (pw - x) / m_barSpacing;
     clampEndIndex();
+    emit paneActivated();
 
     if (m_hovering) {
         updateCrosshair(event->position());
@@ -906,10 +908,15 @@ QString ChartItem::formatPrice(double price) const
 
 QString ChartItem::formatTime(qint64 ms) const
 {
-    const QString interval = m_interval.toLower();
-    const QString format = (interval.endsWith(QLatin1Char('d')) || interval.endsWith(QLatin1Char('w')))
-        ? QStringLiteral("MM-dd")
-        : QStringLiteral("HH:mm");
+    const QString interval = m_interval.trimmed();
+    // 月线用大写 M，需与分钟（小写 m）区分开。
+    QString format = QStringLiteral("HH:mm");
+    if (interval.endsWith(QLatin1Char('M'))) {
+        format = QStringLiteral("yyyy-MM");
+    } else if (interval.endsWith(QLatin1Char('d'), Qt::CaseInsensitive)
+               || interval.endsWith(QLatin1Char('w'), Qt::CaseInsensitive)) {
+        format = QStringLiteral("MM-dd");
+    }
     return QDateTime::fromMSecsSinceEpoch(ms).toString(format);
 }
 

@@ -55,7 +55,7 @@ Rectangle {
             spacing: 2
 
             Repeater {
-                model: ["1m", "5m", "15m", "1h", "4h", "1D"]
+                model: ["1m", "5m", "15m", "1h", "4h", "1D", "1W", "1M"]
 
                 delegate: TvButton {
                     text: modelData

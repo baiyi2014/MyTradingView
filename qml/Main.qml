@@ -16,13 +16,25 @@ ApplicationWindow {
     color: Theme.windowBg
     flags: Qt.Window | Qt.FramelessWindowHint
 
-    property string currentSymbol: uiSettings.lastSymbol
-    property string currentInterval: uiSettings.lastInterval
     property int chartCount: uiSettings.chartCount
+    // 每张图独立的标的与周期；工具栏作用于当前激活图。
+    property var paneSymbols: [uiSettings.lastSymbol]
+    property var paneIntervals: [uiSettings.lastInterval]
+    property int activePane: 0
 
-    onCurrentSymbolChanged: uiSettings.lastSymbol = currentSymbol
-    onCurrentIntervalChanged: uiSettings.lastInterval = currentInterval
-    onChartCountChanged: uiSettings.chartCount = chartCount
+    onChartCountChanged: {
+        uiSettings.chartCount = window.chartCount
+        window.syncPaneCount()
+    }
+
+    Component.onCompleted: {
+        window.paneSymbols = window.restoreList(uiSettings.paneSymbolsJson, [uiSettings.lastSymbol])
+        window.paneIntervals = window.restoreList(uiSettings.paneIntervalsJson, [uiSettings.lastInterval])
+        window.syncPaneCount()
+    }
+
+    onPaneSymbolsChanged: uiSettings.paneSymbolsJson = JSON.stringify(paneSymbols)
+    onPaneIntervalsChanged: uiSettings.paneIntervalsJson = JSON.stringify(paneIntervals)
 
     Settings {
         id: uiSettings
@@ -30,6 +42,66 @@ ApplicationWindow {
         property string lastSymbol: "BTCUSDT"
         property string lastInterval: "1h"
         property int chartCount: 1
+        property string paneSymbolsJson: ""
+        property string paneIntervalsJson: ""
+    }
+
+    function restoreList(text, fallback) {
+        try {
+            const list = JSON.parse(text)
+            if (Array.isArray(list) && list.length > 0)
+                return list
+        } catch (error) {
+            console.warn("Main: 图表配置解析失败", error)
+        }
+        return fallback
+    }
+
+    function syncPaneCount() {
+        const count = Math.max(1, window.chartCount)
+        const symbols = window.paneSymbols.slice(0, count)
+        const intervals = window.paneIntervals.slice(0, count)
+        while (symbols.length < count)
+            symbols.push(uiSettings.lastSymbol)
+        while (intervals.length < count)
+            intervals.push(uiSettings.lastInterval)
+        window.paneSymbols = symbols
+        window.paneIntervals = intervals
+        if (window.activePane >= count)
+            window.activePane = count - 1
+    }
+
+    function paneSymbol(index) {
+        return window.paneSymbols[index] !== undefined ? window.paneSymbols[index]
+                                                       : uiSettings.lastSymbol
+    }
+
+    function paneInterval(index) {
+        return window.paneIntervals[index] !== undefined ? window.paneIntervals[index]
+                                                         : uiSettings.lastInterval
+    }
+
+    function setPaneSymbol(index, symbol) {
+        const value = symbol.trim().toUpperCase()
+        if (!value)
+            return
+        const list = window.paneSymbols.slice()
+        while (list.length <= index)
+            list.push(uiSettings.lastSymbol)
+        list[index] = value
+        window.paneSymbols = list
+        uiSettings.lastSymbol = value
+    }
+
+    function setPaneInterval(index, interval) {
+        if (!interval)
+            return
+        const list = window.paneIntervals.slice()
+        while (list.length <= index)
+            list.push(uiSettings.lastInterval)
+        list[index] = interval
+        window.paneIntervals = list
+        uiSettings.lastInterval = interval
     }
 
     ColumnLayout {
@@ -49,12 +121,12 @@ ApplicationWindow {
 
         TopToolbar {
             Layout.fillWidth: true
-            symbol: window.currentSymbol
-            interval: window.currentInterval
+            symbol: window.paneSymbol(window.activePane)
+            interval: window.paneInterval(window.activePane)
             chartCount: window.chartCount
 
-            onSymbolSubmitted: (symbol) => window.currentSymbol = symbol
-            onIntervalPicked: (interval) => window.currentInterval = interval
+            onSymbolSubmitted: (symbol) => window.setPaneSymbol(window.activePane, symbol)
+            onIntervalPicked: (interval) => window.setPaneInterval(window.activePane, interval)
             onLayoutPicked: (count) => window.chartCount = count
         }
 
@@ -92,9 +164,11 @@ ApplicationWindow {
                     delegate: ChartPane {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        symbol: window.currentSymbol
-                        interval: window.currentInterval
+                        symbol: window.paneSymbol(index)
+                        interval: window.paneInterval(index)
                         chartId: "chart" + index
+                        active: window.activePane === index
+                        onActivated: window.activePane = index
                     }
                 }
             }
@@ -108,8 +182,8 @@ ApplicationWindow {
             SidePanel {
                 Layout.fillHeight: true
                 Layout.preferredWidth: 280
-                selectedSymbol: window.currentSymbol
-                onSymbolActivated: (symbol) => window.currentSymbol = symbol
+                selectedSymbol: window.paneSymbol(window.activePane)
+                onSymbolActivated: (symbol) => window.setPaneSymbol(window.activePane, symbol)
             }
         }
 

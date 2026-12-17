@@ -19,6 +19,16 @@ double jsonNumber(const QJsonValue &value)
     return value.isString() ? value.toString().toDouble() : value.toDouble();
 }
 
+// Binance 周期代码：月线必须保留大写 M，其余一律小写（1D/1W -> 1d/1w）。
+QString binanceInterval(const QString &interval)
+{
+    const QString trimmed = interval.trimmed();
+    if (trimmed.endsWith(QLatin1Char('M'))) {
+        return trimmed;
+    }
+    return trimmed.toLower();
+}
+
 QVector<Candle> parseKlines(const QByteArray &payload)
 {
     const QJsonDocument document = QJsonDocument::fromJson(payload);
@@ -51,7 +61,7 @@ QUrl klinesUrl(const SeriesKey &key, int limit)
     QUrl url(kRestBase + QStringLiteral("/api/v3/klines"));
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("symbol"), key.symbol.toUpper());
-    query.addQueryItem(QStringLiteral("interval"), key.interval.trimmed().toLower());
+    query.addQueryItem(QStringLiteral("interval"), binanceInterval(key.interval));
     query.addQueryItem(QStringLiteral("limit"), QString::number(limit));
     url.setQuery(query);
     return url;
@@ -84,7 +94,7 @@ BinanceAdapter::~BinanceAdapter()
 
 QString BinanceAdapter::toBinanceInterval(const QString &interval)
 {
-    return interval.trimmed().toLower();
+    return binanceInterval(interval);
 }
 
 QString BinanceAdapter::streamName(const SeriesKey &key)
@@ -141,6 +151,23 @@ void BinanceAdapter::fetchGap(const SeriesKey &key, qint64 fromOpenTime, int lim
     });
 }
 
+void BinanceAdapter::checkSymbol(const QString &symbol)
+{
+    QUrl url(kRestBase + QStringLiteral("/api/v3/ticker/price"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("symbol"), symbol.trimmed().toUpper());
+    url.setQuery(query);
+
+    QNetworkReply *reply = m_network.get(QNetworkRequest(url));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, symbol]() {
+        reply->deleteLater();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        // 仅 HTTP 400 视为交易对不存在；网络异常时放行，避免误拒。
+        const bool valid = status != 400;
+        emit symbolChecked(symbol.trimmed().toUpper(), valid);
+    });
+}
+
 void BinanceAdapter::subscribe(const SeriesKey &key)
 {
     const QString stream = streamName(key);
@@ -148,21 +175,30 @@ void BinanceAdapter::subscribe(const SeriesKey &key)
         return;
     }
     m_streams.insert(stream, key);
-    rebuildSocket();
+    if (m_connected) {
+        sendStreamCommand(QStringLiteral("SUBSCRIBE"), { stream });
+    } else {
+        rebuildSocket();
+    }
 }
 
 void BinanceAdapter::unsubscribe(const SeriesKey &key)
 {
-    bool changed = false;
+    QStringList removed;
     for (auto it = m_streams.begin(); it != m_streams.end();) {
         if (it.value() == key) {
+            removed.append(it.key());
             it = m_streams.erase(it);
-            changed = true;
         } else {
             ++it;
         }
     }
-    if (changed) {
+    if (removed.isEmpty()) {
+        return;
+    }
+    if (m_connected) {
+        sendStreamCommand(QStringLiteral("UNSUBSCRIBE"), removed);
+    } else {
         rebuildSocket();
     }
 }
@@ -179,14 +215,47 @@ void BinanceAdapter::setTickerSymbols(const QStringList &symbols)
     if (normalized == m_tickerSymbols) {
         return;
     }
+
+    const QSet<QString> added = normalized - m_tickerSymbols;
+    const QSet<QString> removed = m_tickerSymbols - normalized;
     m_tickerSymbols = normalized;
-    rebuildSocket();
+
+    // 已连接时用 SUBSCRIBE/UNSUBSCRIBE 增量调整，避免重建连接导致全部标的短暂断流。
+    if (!m_connected) {
+        rebuildSocket();
+        return;
+    }
+
+    QStringList removeStreams;
+    for (const QString &symbol : removed) {
+        removeStreams.append(symbol.toLower() + QStringLiteral("@miniTicker"));
+    }
+    QStringList addStreams;
+    for (const QString &symbol : added) {
+        addStreams.append(symbol.toLower() + QStringLiteral("@miniTicker"));
+    }
+    sendStreamCommand(QStringLiteral("UNSUBSCRIBE"), removeStreams);
+    sendStreamCommand(QStringLiteral("SUBSCRIBE"), addStreams);
+}
+
+void BinanceAdapter::sendStreamCommand(const QString &method, const QStringList &streams)
+{
+    if (streams.isEmpty() || !m_connected) {
+        return;
+    }
+
+    QJsonObject payload;
+    payload.insert(QStringLiteral("method"), method);
+    payload.insert(QStringLiteral("params"), QJsonArray::fromStringList(streams));
+    payload.insert(QStringLiteral("id"), ++m_requestId);
+    m_socket.sendTextMessage(QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)));
 }
 
 void BinanceAdapter::rebuildSocket()
 {
     m_manualClose = true;
     m_socket.abort();
+    m_connected = false;
 
     QStringList names = m_streams.keys();
     for (const QString &symbol : m_tickerSymbols) {
@@ -227,11 +296,13 @@ void BinanceAdapter::setOnline(bool online)
 void BinanceAdapter::onConnected()
 {
     m_reconnectDelay = 3000;
+    m_connected = true;
     setOnline(true);
 }
 
 void BinanceAdapter::onDisconnected()
 {
+    m_connected = false;
     if (m_manualClose) {
         m_manualClose = false;
         return;
@@ -242,6 +313,7 @@ void BinanceAdapter::onDisconnected()
 
 void BinanceAdapter::onSocketError()
 {
+    m_connected = false;
     setOnline(false);
     scheduleReconnect();
 }
